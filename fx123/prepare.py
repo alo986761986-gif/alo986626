@@ -23,15 +23,18 @@ with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as t:
     t.extractall(assets)
 assert (assets/'index.html').is_file() and (assets/'nc121-card-motion.js').is_file()
 assert 'nc121-loader.css' in (assets/'index.html').read_text('utf-8')
-# Add exact FX ads controller and JS.
+# FX128: rewarded-video-only. The original MainActivity contains the secure
+# rewarded video bridge; do not install the native banner/interstitial host.
+# Do not load the banner/interstitial DOM observer and avoid blank ad spacing.
 java_dir=APP/'src/main/java/it/napolicarte/game'
-shutil.copy2(ST/'FxAdsController.java',java_dir/'FxAdsController.java')
-shutil.copy2(ST/'nc122-ads-ui.js',assets/'nc122-ads-ui.js')
 index=assets/'index.html'
 web=index.read_text('utf-8')
-tag='<script src="nc122-ads-ui.js?v=123"></script>'
-if '</body>' not in web or 'nc121-card-motion.js' not in web:raise RuntimeError('Missing FIX121 web entrypoints')
-web=web.replace('</body>',tag+'</body>',1)
+if '</body>' not in web or 'nc121-card-motion.js' not in web:
+    raise RuntimeError('Missing FIX121 web entrypoints')
+# The reconstructed release must not package the old display-ad bridge.
+for abandoned in ('FxAdsController.java','nc122-ads-ui.js'):
+    target=(java_dir/abandoned if abandoned.endswith('.java') else assets/abandoned)
+    if target.exists():target.unlink()
 # FX126: add the standalone, presentation-only compact Cartoon Edition lobby.
 # Preserve the FIX121 asset archive byte-for-byte and do not alter the games.
 css_name='nc126-unified-lobby.css'
@@ -63,22 +66,19 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b','versionCode 127',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.9'",s,count=1)
-if not ('versionCode 127' in s and "versionName '9.13.9'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b','versionCode 128',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.0'",s,count=1)
+if not ('versionCode 128' in s and "versionName '9.14.0'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
 s=swap(s,'ca-app-pub-3210480040948197~3571336388','ca-app-pub-3210480040948197~3001001493')
 s=swap(s,'android:label="Napoli Carte 3D"','android:label="Napoli Carte FX"')
 manifest.write_text(s,'utf-8')
-# Integrate ads lifecycle and secure JS bridge.
-main=java_dir/'MainActivity.java';s=main.read_text('utf-8')
-s=swap(s,'    private boolean adBusy=false, adsInitialized=false;', '    private FxAdsController fxAds;\n    private boolean adBusy=false, adsInitialized=false;')
-s=swap(s,'        setContentView(safeRoot);','        fxAds=new FxAdsController(this,web,safeRoot);\n        web.addJavascriptInterface(fxAds,"NCFxAdsNative");\n        setContentView(safeRoot);')
-for marker in ('@Override public void onPause(){','@Override public void onResume(){','@Override protected void onDestroy(){'):
-    action=marker.replace('{','{if(fxAds!=null)fxAds.'+('onDestroy' if 'onDestroy' in marker else 'onResume' if 'onResume' in marker else 'onPause')+'();')
-    s=swap(s,marker,action)
+# FX128: no banner / interstitial bridge or native overlay.
+# The MainActivity's existing rewarded video is the only ad format.
+main=java_dir/'MainActivity.java'
+s=main.read_text('utf-8')
 # FX125 production candidate. DO NOT DISTRIBUTE before verifying live AdMob
 # SSV URL, the unit's 350-credit reward amount, and backend deployment.
 old_reward='private final String adUnit="ca-app-pub-3210480040948197/3818748399";'
@@ -120,8 +120,12 @@ assert 'Ricompensa: 350 crediti virtuali.' in w
 assert 'Guarda un annuncio · +350 crediti' in w
 main.write_text(s,'utf-8')
 # Check critical user-visible and native anchors.
-assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web and css_tag in web and 'nc127-rewarded-dialog.css?v=127' in web
-assert 'getCurrentOrientationAnchoredAdaptiveBannerAdSize' in (java_dir/'FxAdsController.java').read_text('utf-8')
-assert 'private FxAdsController fxAds;' in s
+assert 'nc121-card-motion.js' in web and css_tag in web and 'nc127-rewarded-dialog.css?v=127' in web
+assert 'nc122-ads-ui.js' not in web
+assert 'NCFxAdsNative' not in s and 'FxAdsController' not in s
+assert not (java_dir/'FxAdsController.java').exists()
+assert not (assets/'nc122-ads-ui.js').exists()
+assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
+assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.9(127) rewarded-NO_FILL UI candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.0(128) rewarded-video-only candidate (NOT APPROVED FOR RELEASE).')
