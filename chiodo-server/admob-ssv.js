@@ -1,6 +1,20 @@
 'use strict';
 const crypto=require('node:crypto');
 let cache=new Map(), expires=0, pool, init;
+// FX is a separate AdMob app: accept its real rewarded unit only when explicitly
+// configured. Never recognize a demo test unit or an unverified banner ID.
+const PUBLISHER='3210480040948197';
+const LEGACY_REWARDED='ca-app-pub-'+PUBLISHER+'/3818748399';
+function fxRewardUnit(){
+ const unit=(process.env.NC_FX_ADMOB_REWARDED_UNIT_ID||'').trim();
+ if(!new RegExp('^ca-app-pub-'+PUBLISHER+'/[0-9]{10}$').test(unit))return '';
+ return unit===LEGACY_REWARDED?'':unit;
+}
+function approvedRewardUnit(candidate){
+ if(candidate==='3818748399'||candidate===LEGACY_REWARDED)return true;
+ const fx=fxRewardUnit();
+ return !!fx&&(candidate===fx||candidate===fx.split('/')[1]);
+}
 async function db(){
  if(!process.env.DATABASE_URL)throw Error('DATABASE_URL missing');
  if(!pool){const {Pool}=require('pg');pool=new Pool({connectionString:process.env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});pool.on('error',()=>{});}
@@ -20,7 +34,7 @@ async function rewards(req,send){
  if(req.method!=='GET')return send(405,{error:'method'});
  try{const uid=await firebaseUser(req);if(!uid)return send(401,{error:'Authentication required'});const d=await db();const q=await d.query('SELECT transaction_id,amount FROM nc_admob_rewards WHERE firebase_uid=$1 ORDER BY received_at,transaction_id',[uid]);return send(200,{rewards:q.rows});}catch(e){return send(503,{error:'Rewards unavailable'});}
 }
-async function health(send){try{const d=await db();await d.query('SELECT 1');return send(200,{database:true,identityConfigured:!!process.env.FIREBASE_WEB_API_KEY,ready:!!process.env.FIREBASE_WEB_API_KEY});}catch(e){return send(503,{database:false,ready:false});}}
+async function health(send){try{const d=await db();await d.query('SELECT 1');return send(200,{database:true,identityConfigured:!!process.env.FIREBASE_WEB_API_KEY,ready:!!process.env.FIREBASE_WEB_API_KEY,fxRewardUnitConfigured:!!fxRewardUnit(),fxRewardReady:!!fxRewardUnit()&&!!process.env.FIREBASE_WEB_API_KEY});}catch(e){return send(503,{database:false,ready:false});}}
 async function keys(force=false){
  if(!force&&Date.now()<expires&&cache.size)return cache;
  const res=await fetch('https://www.gstatic.com/admob/reward/verifier-keys.json',{signal:AbortSignal.timeout(8000)});
@@ -63,7 +77,7 @@ async function callback(req,send){
  if(!p)return send(403,{error:'Invalid signature'});
  const consoleTest=p.get('user_id')==='nc_admob_ssv_verification_20261125'&&p.get('custom_data')==='nc_admob_console_verify_v1';
  const syntheticProbe=consoleTest&&p.get('ad_unit')==='1234567890'&&p.get('transaction_id')==='123456789';
- if((!['3818748399','ca-app-pub-3210480040948197/3818748399'].includes(p.get('ad_unit'))&&!syntheticProbe)||p.get('reward_amount')!=='350'||!p.get('transaction_id'))return send(400,{error:'Unexpected reward'});
+ if((!approvedRewardUnit(p.get('ad_unit'))&&!syntheticProbe)||p.get('reward_amount')!=='350'||!p.get('transaction_id'))return send(400,{error:'Unexpected reward'});
  const uid=p.get('user_id'), tx=p.get('transaction_id');
  if(!uid||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||tx.length>256)return send(400,{error:'Missing account or invalid transaction'});
  // The signed AdMob console verification must not create a reward ledger entry.
