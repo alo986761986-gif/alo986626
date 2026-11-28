@@ -28,7 +28,9 @@ if [[ ! -x "$TOOLS/gradle-8.11.1/bin/gradle" ]];then unzip -q "$TOOLS/gradle-8.1
 export PATH="$TOOLS/gradle-8.11.1/bin:$PATH"
 # Unsigned release only: TEST_ADS=true, no real impressions, no keystore on Render.
 export UPLOAD_KEYSTORE= UPLOAD_KEYSTORE_BASE64= UPLOAD_STORE_PASSWORD= UPLOAD_KEY_ALIAS= UPLOAD_KEY_PASSWORD=
-gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease
+# FX123 restores the final FIX121 index.html verbatim. Never re-run the 9.2->9.3 transformer,
+# which deliberately refuses to rewrite a newer index and would corrupt the cartoon UI.
+gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease -x :app:prepareExpansionIndex
 apk="$ROOT/app/build/outputs/apk/release/app-release-unsigned.apk"
 test -s "$apk"
 cp "$apk" "$OUT/NAPOLI_CARTE_FX_9_13_5_ADMOB_TEST_UNFIRMED_UNSIGNED.apk"
