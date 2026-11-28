@@ -43,6 +43,12 @@ css_tag='<link rel="stylesheet" href="nc126-unified-lobby.css?v=126">'
 if web.count('</body>')!=1 or css_tag in web:
     raise RuntimeError('Cannot safely integrate the FX126 stylesheet')
 web=web.replace('</body>',css_tag+'</body>',1)
+# FX127: a non-invasive visual layer for the rewarded dialog.
+extra_css=ST/'nc127-rewarded-dialog.css'
+if not extra_css.is_file() or extra_css.stat().st_size<1500:
+    raise RuntimeError('FX127 rewarded dialog style missing')
+shutil.copy2(extra_css,assets/'nc127-rewarded-dialog.css')
+web=web.replace('</body>','<link rel="stylesheet" href="nc127-rewarded-dialog.css?v=127"></body>',1)
 index.write_text(web,'utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
@@ -57,9 +63,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b','versionCode 126',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.8'",s,count=1)
-if not ('versionCode 126' in s and "versionName '9.13.8'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b','versionCode 127',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.9'",s,count=1)
+if not ('versionCode 127' in s and "versionName '9.13.9'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -82,18 +88,40 @@ s=swap(s,old_reward,new_reward)
 # and never grant virtual credits from the onUserEarnedReward client callback.
 assert 'ad.setServerSideVerificationOptions(new com.google.android.gms.ads.rewarded.ServerSideVerificationOptions.Builder().setUserId(user.getUid()).build());' in s
 assert 'syncVerifiedRewards();' in s and 'adEvent("pending","Ricompensa in verifica sul server.' in s
-s=swap(s,'adEvent("error","Annuncio non disponibile. Riprova più tardi. ("+error.getCode()+")")',
-  'adEvent("error",error.getCode()==3?"Video premiato non disponibile (NO_FILL, codice 3).":"Errore video premiato ("+error.getCode()+").")')
+# FX127: finite 60-second NO_FILL cooldown, not an automatic load retry.
+s=swap(s,'    private boolean adBusy=false, adsInitialized=false;',
+  '    private boolean adBusy=false, adsInitialized=false;') if False else s
+s=swap(s,'    private final String adUnit="ca-app-pub-3210480040948197/2741981193";',
+  '    private final String adUnit="ca-app-pub-3210480040948197/2741981193";\n    private long rewardedNoFillUntil=0L;')
+s=swap(s,'        adBusy=true;adEvent("loading","Verifica consenso e caricamento pubblicità…");',
+  '        long remaining=rewardedNoFillUntil-android.os.SystemClock.elapsedRealtime();\n        if(remaining>0){adEvent("cooldown","Nessun video disponibile ora. Riprova fra "+Math.max(1,(remaining+999)/1000)+" secondi.");return;}\n        adBusy=true;adEvent("loading","Verifica consenso e caricamento pubblicità…");')
+s=swap(s,'adBusy=false;adEvent("error","Annuncio non disponibile. Riprova più tardi. ("+error.getCode()+")");',
+  'adBusy=false;\n                    if(error.getCode()==3){rewardedNoFillUntil=android.os.SystemClock.elapsedRealtime()+60000L;adEvent("cooldown","Nessun video premiato disponibile ora. Riprova fra 60 secondi.");}\n                    else adEvent("error","Impossibile caricare il video premiato ("+error.getCode()+"). Riprova più tardi.");')
 # Exact FIX121 wallet contains user-facing 350-credit reward text. The client
 # displays "pending", never credits anything before Google SSV and database grant.
 wallet=assets/'wallet.js'
 w=wallet.read_text('utf-8')
+# On NO_FILL disable the dialog button temporarily, without granting credits.
+old_handler="if(b)b.disabled=status==='loading'||status==='showing';"
+new_handler="""if(b){
+ const busy=status==='loading'||status==='showing';
+ const locked=status==='cooldown';
+ b.disabled=busy||locked;
+ if(locked){
+  const match=String(message||'').match(/(\\d+) secondi/);
+  const wait=Math.max(1,Math.min(60,Number(match?.[1]||60)));
+  window.setTimeout(()=>{const current=document.getElementById('nc-wallet-ad');if(current&&current===b){current.disabled=false;}},wait*1000);
+ }
+}"""
+if w.count(old_handler)!=1:raise RuntimeError('FX127 wallet event handler has changed')
+w=w.replace(old_handler,new_handler)
+wallet.write_text(w,'utf-8')
 assert 'Ricompensa: 350 crediti virtuali.' in w
 assert 'Guarda un annuncio · +350 crediti' in w
 main.write_text(s,'utf-8')
 # Check critical user-visible and native anchors.
-assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web and css_tag in web
+assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web and css_tag in web and 'nc127-rewarded-dialog.css?v=127' in web
 assert 'getCurrentOrientationAnchoredAdaptiveBannerAdSize' in (java_dir/'FxAdsController.java').read_text('utf-8')
 assert 'private FxAdsController fxAds;' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.8(126) unified-lobby candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.9(127) rewarded-NO_FILL UI candidate (NOT APPROVED FOR RELEASE).')

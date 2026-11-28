@@ -1,0 +1,103 @@
+/* Napoli Carte FX127: presentation-only rewarded advertising dialog.
+   No changes to credit balances, SSV verification, rewarded units or gameplay. */
+#nc-wallet-dialog {
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) !important;
+  background: rgba(3,18,44,.88) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overscroll-behavior: contain;
+}
+#nc-wallet-dialog > div {
+  box-sizing: border-box;
+  width: min(100%, 420px) !important;
+  max-width: 420px !important;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 2px solid #ffdf91 !important;
+  border-radius: 23px !important;
+  padding: clamp(14px, 3.7vw, 23px) !important;
+  background: linear-gradient(153deg, #1569a2 0%, #0b427a 55%, #082b60 100%) !important;
+  box-shadow: 0 6px 0 #8a5b25, 0 24px 48px #001231ae !important;
+  color: #fff7e5 !important;
+  scrollbar-width: thin;
+}
+#nc-wallet-dialog h2 {
+  color: #fff1bf;
+  font-size: clamp(24px, 6.5vw, 31px);
+  line-height: 1.15;
+  margin: 6px 0 17px;
+  letter-spacing: -.55px;
+}
+#nc-wallet-dialog p {
+  margin: 12px 0 !important;
+  color: #f2f7ff;
+  font-size: clamp(13px, 3.6vw, 16px);
+  line-height: 1.46 !important;
+  overflow-wrap: anywhere;
+}
+#nc-wallet-dialog p strong {
+  display: inline-block;
+  color: #ffe19c;
+  font-size: clamp(15px, 4vw, 18px);
+  line-height: 1.35;
+}
+#nc-wallet-dialog button {
+  box-sizing: border-box;
+  width: auto;
+  border: 2px solid #fce8b8;
+  border-radius: 13px;
+  font: 800 clamp(12px, 3.4vw, 15px) system-ui, -apple-system, sans-serif;
+  line-height: 1.2;
+  padding: 12px 10px !important;
+  min-height: 46px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#nc-wallet-dialog #nc-wallet-ad {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  background: linear-gradient(#fff3bf, #e6ae4d);
+  color: #34251c;
+  box-shadow: 0 4px 0 #8f5925;
+}
+#nc-wallet-dialog #nc-wallet-ad:disabled {
+  opacity: .77;
+  box-shadow: none;
+  cursor: not-allowed;
+  background: #b7c8d5;
+  color: #1a3b5a;
+}
+#nc-wallet-dialog #nc-wallet-status {
+  display: block;
+  border: 1px solid #e8cc8555;
+  background: #072c57c9;
+  color: #f6ead0;
+  padding: 10px 11px;
+  border-radius: 12px;
+  font-size: clamp(12px, 3.2vw, 14px) !important;
+  line-height: 1.44 !important;
+}
+#nc-wallet-dialog #nc-wallet-privacy, #nc-wallet-dialog #nc-wallet-close {
+  background: linear-gradient(180deg, #2875ae, #124476);
+  color: #fff9e8;
+  margin: 5px 3px 3px;
+  max-width: calc(100% - 8px);
+}
+#nc-wallet-dialog button:focus-visible {
+  outline: 3px solid #fff2bb;
+  outline-offset: 3px;
+}
+@media (max-width: 365px) {
+  #nc-wallet-dialog > div { padding: 12px !important; }
+  #nc-wallet-dialog #nc-wallet-privacy, #nc-wallet-dialog #nc-wallet-close {
+    font-size: 12px;
+  }
+}
+@media (max-height: 620px) {
+  #nc-wallet-dialog > div { max-height: calc(100dvh - 20px); }
+  #nc-wallet-dialog h2 { margin: 2px 0 9px; }
+  #nc-wallet-dialog p { margin: 8px 0 !important; }
+}
