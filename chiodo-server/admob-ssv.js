@@ -8,7 +8,11 @@ const LEGACY_REWARDED='ca-app-pub-'+PUBLISHER+'/3818748399';
 function fxRewardUnit(){
  const unit=(process.env.NC_FX_ADMOB_REWARDED_UNIT_ID||'').trim();
  if(!new RegExp('^ca-app-pub-'+PUBLISHER+'/[0-9]{10}$').test(unit))return '';
- return unit===LEGACY_REWARDED?'':unit;
+ // These two units are different ad formats and can never credit a reward.
+ const forbidden=new Set([LEGACY_REWARDED,
+  'ca-app-pub-'+PUBLISHER+'/6748674814', // FX Banner
+  'ca-app-pub-'+PUBLISHER+'/8612420823']); // FX Interstitial
+ return forbidden.has(unit)?'':unit;
 }
 function approvedRewardUnit(candidate){
  if(candidate==='3818748399'||candidate===LEGACY_REWARDED)return true;
