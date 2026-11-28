@@ -93,6 +93,15 @@ mod131.apply(assets)
 (assets/'nc131-emerald-royale.css').write_bytes(emerald_css)
 web=web.replace('</body>','<link rel="stylesheet" href="nc131-emerald-royale.css?v=131"></body>',1)
 index.write_text(web,'utf-8')
+# FX132: paced classic CPU turns and accessible turn ownership feedback.
+for name in ('nc132-turn-feedback.js','nc132-turn-feedback.css'):
+    src=ST/name
+    if not src.is_file() or src.stat().st_size<700:
+        raise RuntimeError('Missing FX132 turn-feedback asset: '+name)
+    shutil.copy2(src,assets/name)
+turn132=SourceFileLoader('fx132_turn_patch',str(ST/'fx132-turn-patch.py')).load_module()
+turn132.patch(assets)
+assert "nc132-turn-feedback.js?v=132" in (assets/'index.html').read_text('utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
 fx=[c for c in firebase['client'] if c['client_info']['android_client_info']['package_name']=='it.napolicarte.fix1']
@@ -106,9 +115,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 131',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.3'",s,count=1)
-if not ('versionCode 131' in s and "versionName '9.14.3'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 132',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.4'",s,count=1)
+if not ('versionCode 132' in s and "versionName '9.14.4'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -168,4 +177,4 @@ assert not (assets/'nc122-ads-ui.js').exists()
 assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
 assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.1(129) Chiodo-turn-settings candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.4(132) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')

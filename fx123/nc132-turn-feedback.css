@@ -1,0 +1,13 @@
+/* FX132: show exactly whose turn it is, without changing game layout. */
+.nc132-turn-badge{display:inline-flex;align-items:center;justify-content:center;border:1px solid #e8c47a;border-radius:999px;padding:7px 10px;max-width:100%;overflow-wrap:anywhere;font:850 clamp(11px,2.9vw,14px)/1.25 system-ui,sans-serif;background:#092949;color:#ffe3a5;text-align:center;letter-spacing:.15px;box-shadow:inset 0 1px #ffffff44,0 3px 9px #0005}
+.nc132-turn-badge[hidden]{display:none!important}
+.nc132-turn-badge.mine{border:2px solid #8bffad;background:#065b38;color:white;box-shadow:0 0 0 3px #38ed7d33,0 0 17px #53ff9466;animation:nc132-pulse 1.8s ease-in-out infinite}
+#root .hudtop{flex-wrap:wrap}
+#root .hudtop .nc132-turn-badge{order:2;flex:1 1 100%}
+#root .board .player.turn .avatar,#root .board .player.turn .nc59-clock,#ncx-screen .ncx-player.active{border:3px solid #56ffa0!important;box-shadow:0 0 0 4px #35dd8277,0 0 18px #3df58b!important}
+#root .nc132-my-turn .myhand{outline:2px solid #5aff9b;outline-offset:3px;border-radius:12px}
+#ncx-screen .ncx-game-meta .nc132-turn-badge{flex:1 1 100%;order:3}
+#ncx-screen.nc132-my-turn .ncx-hand{outline:2px solid #5aff9b;outline-offset:3px;border-radius:12px}
+#chiodo121 .nc132-turn-badge,#chiodo121-online .nc132-turn-badge{margin:4px 2px;font-size:11px}
+@keyframes nc132-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}
+@media(prefers-reduced-motion:reduce){.nc132-turn-badge.mine{animation:none!important}}
