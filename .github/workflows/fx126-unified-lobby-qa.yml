@@ -66,6 +66,30 @@ jobs:
           print('PASS: FX126 and restored game assets included in Android APK')
           PY
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Build clean unsigned release for local original FX-key signing
+        run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease -x :app:prepareExpansionIndex
+      - name: Verify unsigned release contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 - <<'PY'
+          import zipfile,hashlib
+          p='app/build/outputs/apk/release/app-release-unsigned.apk'
+          with zipfile.ZipFile(p) as z:
+            assert z.testzip() is None
+            assert 'assets/nc126-unified-lobby.css' in z.namelist()
+            assert 'assets/nc121-card-motion.js' in z.namelist()
+            assert 'assets/nc122-ads-ui.js' in z.namelist()
+            print('Release unsigned SHA256:',hashlib.sha256(open(p,'rb').read()).hexdigest())
+          PY
+      - name: Upload clean unsigned release for local FX signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPOLI_FX126_9_13_8_UNSIGNED_RELEASE
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Save installable QA APK artifact
         uses: actions/upload-artifact@v4
         with:
