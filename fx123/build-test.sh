@@ -43,3 +43,8 @@ Base native code restored from 9.14 source branch; user-facing FIX121 assets res
 Not yet verified on real Android devices. Does not assert full behavior parity with original FX122 DEX.
 EOF
 printf 'APK_TEST_BUILD_COMPLETE\n'
+# Expose ONLY a public-key signing request. Never upload the private keystore.
+python3 fx123/offline-v2-sign.py request --apk "$OUT/NAPOLI_CARTE_FX_9_13_5_ADMOB_TEST_UNFIRMED_UNSIGNED.apk" --cert fx123/public-cert.der.b64 --out "$OUT/FX123_SIGN_REQUEST.json"
+echo 'BEGIN_FX123_SIGN_REQUEST'
+cat "$OUT/FX123_SIGN_REQUEST.json"
+echo 'END_FX123_SIGN_REQUEST'
