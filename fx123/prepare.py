@@ -90,7 +90,7 @@ s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
 s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 130',s,count=1)
 s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.2'",s,count=1)
-if not ('versionCode 130' in s and "versionName '9.14.1'" in s):raise RuntimeError('Gradle version not patched')
+if not ('versionCode 130' in s and "versionName '9.14.2'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
