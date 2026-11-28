@@ -46,9 +46,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b','versionCode 124',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.6'",s,count=1)
-if not ('versionCode 124' in s and "versionName '9.13.6'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b','versionCode 125',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.7'",s,count=1)
+if not ('versionCode 125' in s and "versionName '9.13.7'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -62,43 +62,18 @@ s=swap(s,'        setContentView(safeRoot);','        fxAds=new FxAdsController(
 for marker in ('@Override public void onPause(){','@Override public void onResume(){','@Override protected void onDestroy(){'):
     action=marker.replace('{','{if(fxAds!=null)fxAds.'+('onDestroy' if 'onDestroy' in marker else 'onResume' if 'onResume' in marker else 'onPause')+'();')
     s=swap(s,marker,action)
-# FIX124: FX rewarded video must use the official Google demo unit in TEST builds.
-# Never mix an old live rewarded ID from it.napolicarte.game with the FX test banner.
-old_reward='private final String adUnit="ca-app-pub-3210480040948197/3818748399";'
-new_reward='private final String adUnit="ca-app-pub-3940256099942544/5224354917";'
-# FX production rewarded unit confirmed by owner; do not activate until AdMob SSV
-# callback URL and 350-credit reward settings are verified and backend deployed.
-fx_reward_production='ca-app-pub-3210480040948197/2741981193'
-assert fx_reward_production not in (new_reward,old_reward)
-
-s=swap(s,old_reward,new_reward)
-# Test videos must NEVER produce local or server-side virtual credit assignments.
-s=swap(s,'ad.setServerSideVerificationOptions(new com.google.android.gms.ads.rewarded.ServerSideVerificationOptions.Builder().setUserId(user.getUid()).build());',
-  '/* DEMO reward only; no SSV, no virtual credits on test units. */')
-s=swap(s,'earned.get()?"pending":"idle",earned.get()?"Annuncio completato. Attendo la conferma sicura di Google…":"Annuncio chiuso: nessun premio locale assegnato");syncVerifiedRewards();',
-  ' "idle",earned.get()?"Video AdMob TEST completato. Non vengono assegnati crediti.":"Video TEST chiuso. Nessun credito assegnato.");')
-s=swap(s,'adEvent("pending","Ricompensa in verifica sul server. I crediti arriveranno dopo la conferma di Google.");\n                            syncVerifiedRewards();',
-  'adEvent("idle","Video AdMob TEST completato. Nessun credito viene assegnato.");')
-s=swap(s,'adEvent("showing","Pubblicità in corso")',
-  'adEvent("showing","Video AdMob di TEST in corso: nessun credito assegnato")')
-s=swap(s,'adEvent("error","Annuncio non disponibile. Riprova più tardi. ("+error.getCode()+")")',
-  'adEvent("error",error.getCode()==3?"Nessun video disponibile (NO_FILL, errore 3).":"Errore caricamento video TEST ("+error.getCode()+").")')
-# Wallet text must clearly say test/no reward before user taps the video.
-wallet=assets/'wallet.js'
-w=wallet.read_text('utf-8')
-def ws(old,new):
- global w
- if w.count(old)!=1: raise RuntimeError('Expected unique wallet wording: '+old)
- w=w.replace(old,new,1)
-ws("Ricompensa: 350 crediti virtuali.","Modalità TEST: nessun credito sarà assegnato.")
-ws("Guarda un annuncio · +350 crediti","Guarda un VIDEO di prova · 0 crediti")
-ws("Guarda un annuncio per ottenere crediti virtuali utilizzabili in tutti i giochi di carte.","Prova il video AdMob. Per ricevere 350 crediti reali serve l’unità premiata FX attiva e la conferma del server.")
-ws("La durata dipende dall’annuncio. Puoi chiuderlo, ma il premio viene assegnato solo se Google conferma la ricompensa.","VIDEO DI TEST: nessun accredito. L’unità Con premio FX e la verifica Google saranno abilitate nella versione definitiva.")
-wallet.write_text(w,'utf-8')
+# FX125 candidate: actual FX rewarded ad unit. Existing native 350-credit
+# callback uses Google SSV with Firebase UID; never add credits locally.
+# The backend accepts this unit only after verified Google signature.
+s=swap(s,'private final String adUnit="ca-app-pub-3210480040948197/3818748399";',
+  'private final String adUnit="ca-app-pub-3210480040948197/2741981193";')
+assert 'setServerSideVerificationOptions' in s
+assert 'syncVerifiedRewards();' in s
+assert 'ca-app-pub-3210480040948197/2741981193' in s
 main.write_text(s,'utf-8')
 # Check critical user-visible and native anchors.
 assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web
 assert 'getCurrentOrientationAnchoredAdaptiveBannerAdSize' in (java_dir/'FxAdsController.java').read_text('utf-8')
 assert 'private FxAdsController fxAds;' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.6(124) reward demo.')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.7(125) real reward candidate (server SSV required).')
