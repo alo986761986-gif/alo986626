@@ -311,7 +311,7 @@ test('tampered synthetic probes cannot bypass signature verification',async()=>{
  }
 });
 
-const FX_REWARDED_FIXTURE='ca-app-pub-3210480040948197/9998887776'; // fabricated test-only fixture
+const FX_REWARDED_FIXTURE='ca-app-pub-3210480040948197/2741981193'; // FX rewarded ad unit supplied by app owner
 test('FX rewards are disabled until an explicitly configured real rewarded unit',async()=>{
  const h=harness();
  assert.deepEqual(await h.callback(signed({ad_unit:FX_REWARDED_FIXTURE})),
