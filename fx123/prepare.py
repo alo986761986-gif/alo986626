@@ -62,6 +62,18 @@ if not css129.is_file() or css129.stat().st_size<2500:
     raise RuntimeError('Missing FX129 Chiodo settings stylesheet')
 shutil.copy2(css129,assets/'nc129-chiodo-settings.css')
 web=web.replace('</body>','<link rel="stylesheet" href="nc129-chiodo-settings.css?v=129"></body>',1)
+# FX130: install a shared game toolbar without touching the playing engines.
+import zlib
+bundle_data=(ST/'nc130-gamebar-bundle.b64').read_text('ascii').strip()
+if hashlib.sha256(bundle_data.encode('ascii')).hexdigest()!='1d465b13118b8208f8a21d64541e2ad0906d536c37602c38c70ca282249707e4':
+    raise RuntimeError('FX130 toolbar asset checksum mismatch')
+files=zlib.decompress(base64.b64decode(bundle_data,validate=True)).split(b'\n----CSS----\n')
+if len(files)!=2 or not files[0].startswith(b'/* NAPOLI CARTE 3D FX130') or not files[1].startswith(b'/* NAPOLI CARTE FX130'):
+    raise RuntimeError('FX130 bundle corrupt or incomplete')
+for filename,raw in zip(('nc130-unified-gamebar.js','nc130-unified-gamebar.css'),files):
+    (assets/filename).write_bytes(raw)
+# The stylesheet and script are last so all game-specific rendering can finish first.
+web=web.replace('</body>','<link rel="stylesheet" href="nc130-unified-gamebar.css?v=130"><script src="nc130-unified-gamebar.js?v=130"></script></body>',1)
 index.write_text(web,'utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
@@ -76,9 +88,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 129',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.1'",s,count=1)
-if not ('versionCode 129' in s and "versionName '9.14.1'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 130',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.2'",s,count=1)
+if not ('versionCode 130' in s and "versionName '9.14.1'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
