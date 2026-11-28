@@ -79,6 +79,7 @@ web=web.replace('</body>','<link rel="stylesheet" href="nc130-unified-gamebar.cs
 emerald_data=(ST/'nc131-emerald-bundle.b64').read_text('ascii').strip()
 if hashlib.sha256(emerald_data.encode('ascii')).hexdigest()!='b22efc4326c4caf3d95f81b15cc9b88e538935b9afaace050e09919015ad037e':
     raise RuntimeError('FX131 Emerald Royale package SHA256 mismatch')
+import types,zlib
 emerald_blob=zlib.decompress(base64.b64decode(emerald_data,validate=True))
 if not emerald_blob.startswith(b'FX131_SCENE_PATCH\n') or emerald_blob.count(b'\n---EMERALD_STYLE---\n')!=1:
     raise RuntimeError('FX131 visual source marker missing')
@@ -86,7 +87,6 @@ patch_source, emerald_css = emerald_blob[len(b'FX131_SCENE_PATCH\n'):].split(b'\
 if len(patch_source)<2500 or len(emerald_css)<11000 or not emerald_css.startswith(b'/* FX131'):
     raise RuntimeError('FX131 renderer or stylesheet truncated')
 # Use a separate module object; all modifications are fail-closed.
-import types,zlib
 mod131=types.ModuleType('fx131_emerald_patch')
 exec(compile(patch_source,'fx131-emerald-scene-patch.py','exec'),mod131.__dict__)
 mod131.apply(assets)
