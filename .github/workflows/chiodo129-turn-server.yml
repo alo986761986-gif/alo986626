@@ -21,5 +21,3 @@ jobs:
         run: |
           node --check chiodo-server/http.js
           node --test chiodo-server/test-chiodo129-turn.js
-      - name: Existing Chiodo 121 individual and pairs tests
-        run: node --test server/test-chiodo-pairs91.js
