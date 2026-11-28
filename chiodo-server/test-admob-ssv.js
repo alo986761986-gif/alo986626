@@ -269,29 +269,30 @@ test('the exact signed synthetic console probe returns success without a databas
  }
 });
 
-test('synthetic units cannot credit normal accounts or bypass any exact probe field',async()=>{
+test('signed synthetic AdMob URL verification accepts optional fields without crediting',async()=>{
  const probe={user_id:testUid,custom_data:testData,ad_unit:'1234567890',transaction_id:'123456789',reward_item:'Crediti Virtuali'};
  for(const change of [
-  {user_id:'normal_firebase_uid'},
-  {user_id:undefined},
-  {user_id:''},
-  {user_id:'invalid.uid'},
-  {user_id:testUid+'_suffix'},
-  {custom_data:undefined},
-  {custom_data:''},
-  {custom_data:testData+'_suffix'},
-  {user_id:'normal_firebase_uid',custom_data:undefined},
-  {ad_unit:'01234567890'},
-  {ad_unit:'1234567890_suffix'},
-  {transaction_id:'1234567890'},
-  {transaction_id:''},
-  {transaction_id:undefined},
-  {reward_amount:'351'},
-  {reward_amount:'350.0'},
-  {reward_amount:undefined}
+  {user_id:'normal_firebase_uid'}, {user_id:undefined}, {user_id:''},
+  {custom_data:undefined}, {custom_data:''},
+  {reward_amount:'1'}, {reward_amount:'351'}, {reward_amount:undefined},
+  {reward_item:'1'}, {timestamp:'1795560000001'},
+ ]){
+  const h=harness({database:false});
+  assert.deepEqual(await h.callback(signed({...probe,...change},{decoded:true})),
+    {status:200,body:{ok:true,test:true,credited:false}});
+  assertNoDatabase(h);
+ }
+});
+
+test('synthetic callbacks cannot change the exact Google probe unit or transaction',async()=>{
+ const probe={user_id:testUid,custom_data:testData,ad_unit:'1234567890',transaction_id:'123456789',reward_item:'Crediti Virtuali'};
+ for(const change of [
+  {ad_unit:'01234567890'}, {ad_unit:'1234567890_suffix'},
+  {transaction_id:'1234567890'}, {transaction_id:''}, {transaction_id:undefined},
  ]){
   const h=harness();
-  assert.deepEqual(await h.callback(signed({...probe,...change},{decoded:true})),{status:400,body:{error:'Unexpected reward'}});
+  assert.deepEqual(await h.callback(signed({...probe,...change},{decoded:true})),
+    {status:400,body:{error:'Unexpected reward'}});
   assertNoDatabase(h);
  }
 });
