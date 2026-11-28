@@ -1,0 +1,288 @@
+/* NAPOLI CARTE FX126 — responsive, unified Cartoon Edition lobby.
+ * Presentation-only. Intentionally does not change card mechanics, ad rewards,
+ * player identity, network calls, game navigation or purchase behavior.
+ * The exact same controls remain available on small screens.
+ */
+@media (max-width: 760px) {
+  body.nc90.nc90-in-lobby {
+    --nc126-blue: #093e82;
+    --nc126-deep: #042d66;
+    --nc126-gold: #f9d68c;
+    overflow-x: clip !important;
+  }
+  body.nc90.nc90-in-lobby > header {
+    min-height: 52px !important;
+    height: auto !important;
+    padding: 5px 10px !important;
+    gap: 7px !important;
+    flex-wrap: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby > header .brand { min-width: 0 !important; flex: 1 1 auto !important; }
+  body.nc90.nc90-in-lobby > header .brand b {
+    font-size: clamp(12px, 3.7vw, 16px) !important;
+    letter-spacing: 0 !important;
+    white-space: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby > header .brand small {
+    font-size: 9px !important;
+    letter-spacing: .4px !important;
+  }
+  body.nc90.nc90-in-lobby > header .emblem {
+    width: 38px !important; height: 38px !important; font-size: 20px !important;
+    flex: 0 0 38px !important;
+  }
+  body.nc90.nc90-in-lobby > header #nc76-menu-open {
+    width: 41px !important; height: 41px !important; flex: 0 0 41px !important;
+    padding: 5px !important; margin: 0 !important;
+  }
+  /* Wallet remains visible in the profile, so do not duplicate it above the menu. */
+  body.nc90.nc90-in-lobby #root > .nc-wallet-strip { display: none !important; }
+  body.nc90.nc90-in-lobby #root > main.wrap {
+    box-sizing: border-box !important;
+    width: calc(100% - 12px) !important; max-width: none !important;
+    min-width: 0 !important; min-height: 0 !important;
+    margin: 6px auto 12px !important;
+    padding: 8px 9px 15px !important;
+    border-radius: 18px !important;
+    border-width: 2px !important;
+    overflow: visible !important;
+  }
+  /* Seven genuine navigation actions, all visible in two compact rows. */
+  body.nc90.nc90-in-lobby #root .nc90-sidebar {
+    position: static !important;
+    box-sizing: border-box !important;
+    display: grid !important;
+    width: 100% !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    flex-flow: initial !important;
+    padding: 0 !important;
+    margin: 0 0 8px !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-sidebar button {
+    display: flex !important;
+    box-sizing: border-box !important;
+    min-width: 0 !important; width: 100% !important;
+    min-height: 46px !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 1px !important;
+    padding: 3px 2px !important;
+    border: 1px solid #d8c18f !important;
+    border-radius: 10px !important;
+    background: linear-gradient(180deg,#15569d,#0b3270) !important;
+    box-shadow: 0 2px 0 #02204d !important;
+    color: #fff6e4 !important;
+    text-shadow: none !important;
+    font: 750 clamp(9px,2.4vw,11px)/1.15 system-ui,sans-serif !important;
+    text-align: center !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-sidebar button span:first-child {
+    flex: none !important; width: auto !important;
+    font-size: 17px !important; line-height: 19px !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-sidebar button span:last-child {
+    min-width: 0 !important; max-width: 100% !important;
+    overflow: hidden !important; text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) auto 38px !important;
+    align-items: center !important;
+    column-gap: 6px !important;
+    min-width: 0 !important; min-height: 54px !important;
+    padding: 6px 7px !important; margin: 0 0 8px !important;
+    border-width: 2px !important; border-radius: 13px !important;
+    flex-wrap: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar > button:first-child {
+    min-width: 0 !important; max-width: 100% !important;
+    display: flex !important; flex-wrap: nowrap !important;
+    align-items: center !important; gap: 6px !important;
+    text-align: left !important; font-size: 10px !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar > button:first-child > span:last-child {
+    display: block !important; min-width: 0 !important; overflow: hidden !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar .nc90-portrait {
+    width: 38px !important; height: 38px !important;
+    flex: 0 0 38px !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar strong {
+    max-width: 100% !important; font-size: clamp(11px,3vw,13px) !important;
+    white-space: nowrap !important; overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar small {
+    display: block !important; font-size: 8px !important;
+    line-height: 1.2 !important; letter-spacing: 0 !important;
+    white-space: nowrap !important; overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar .nc90-balance {
+    box-sizing: border-box !important; min-width: 63px !important;
+    max-width: 86px !important; padding: 6px 7px !important;
+    font-size: 12px !important; white-space: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar .nc90-notif {
+    box-sizing: border-box !important;
+    width: 38px !important; min-width: 38px !important;
+    height: 38px !important; min-height: 38px !important;
+    font-size: 19px !important; padding: 0 !important;
+    display: grid !important; place-items: center !important;
+  }
+  body.nc90.nc90-in-lobby #root .intro {
+    box-sizing: border-box !important; min-width: 0 !important;
+    padding: 12px 13px !important; margin: 0 !important;
+    border-width: 2px !important; border-radius: 15px !important;
+    overflow: hidden !important;
+  }
+  body.nc90.nc90-in-lobby #root .intro:before { inset: 4px !important; border-radius: 11px !important; }
+  body.nc90.nc90-in-lobby #root .intro:after { font-size: 54px !important; opacity: .6 !important; }
+  body.nc90.nc90-in-lobby #root .intro .eyebrow {
+    margin: 0 0 6px !important; padding: 0 !important;
+    font-size: clamp(8px,2vw,10px) !important;
+    letter-spacing: .7px !important; line-height: 1.3 !important;
+    white-space: normal !important;
+  }
+  body.nc90.nc90-in-lobby #root .intro h1 {
+    margin: 5px 0 7px !important;
+    font-size: clamp(23px,6.1vw,31px) !important;
+    line-height: 1.08 !important;
+    text-shadow: 0 2px #103a72 !important;
+    -webkit-text-stroke: 0 transparent !important;
+  }
+  body.nc90.nc90-in-lobby #root .intro p {
+    margin: 0 !important; max-width: none !important;
+    font-size: clamp(10px,2.8vw,12px) !important;
+    line-height: 1.36 !important;
+    text-align: left !important;
+    text-shadow: none !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc84-featurestrip {
+    display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    gap: 5px !important; margin: 7px 0 !important; width: 100% !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc84-featurestrip span {
+    display: flex !important; justify-content: center !important; align-items: center !important;
+    box-sizing: border-box !important; min-width: 0 !important;
+    min-height: 33px !important; padding: 4px 3px !important;
+    border-radius: 10px !important;
+    font-size: clamp(8px,2.15vw,10px) !important;
+    line-height: 1.13 !important; letter-spacing: 0 !important;
+    text-align: center !important; white-space: normal !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience {
+    box-sizing: border-box !important;
+    display: block !important; width: 100% !important;
+    padding: 8px !important; margin: 0 0 9px !important;
+    border: 1px solid #e5c784 !important; border-radius: 14px !important;
+    background: linear-gradient(140deg,#0e4e94,#082d6b) !important;
+    box-shadow: 0 3px 0 #03234e !important;
+    color: #fff9e7 !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-audience-copy {
+    box-sizing: border-box !important;
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) auto !important;
+    grid-template-areas: 'label total' 'note total' !important;
+    gap: 1px 7px !important; align-items: center !important;
+    margin: 0 0 6px !important; min-height: 32px !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-label {
+    grid-area: label !important; min-width: 0 !important;
+    font-size: clamp(10px,2.7vw,12px) !important;
+    line-height: 1.2 !important; letter-spacing: .1px !important;
+    white-space: normal !important; font-weight: 900 !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-number {
+    grid-area: total !important; display: block !important;
+    font-size: 24px !important; line-height: 1 !important;
+    font-weight: 950 !important; color: #ffe396 !important;
+    margin: 0 !important; padding: 0 !important;
+    white-space: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-note {
+    grid-area: note !important; display: block !important;
+    min-width: 0 !important; font-size: 9px !important; line-height: 1.3 !important;
+    color: #e1eafe !important; white-space: normal !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-actions {
+    display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    gap: 5px !important; margin: 0 !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-actions > button {
+    box-sizing: border-box !important; width: 100% !important; min-width: 0 !important;
+    min-height: 43px !important; margin: 0 !important; padding: 5px 3px !important;
+    display: flex !important; align-items: center !important;
+    justify-content: center !important;
+    border: 1px solid #f6db9f !important; border-radius: 10px !important;
+    background: linear-gradient(#fef0c7,#f7c266) !important;
+    color: #173e6c !important; font: 850 clamp(9px,2.4vw,11px)/1.12 system-ui,sans-serif !important;
+    text-align: center !important; white-space: normal !important;
+    overflow-wrap: break-word !important; box-shadow: 0 2px 0 #986426 !important;
+  }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-actions > button:disabled {
+    opacity: .68 !important; cursor: not-allowed !important;
+    background: #cbd2dc !important; color: #3d4e62 !important;
+    box-shadow: none !important;
+  }
+  body.nc90.nc90-in-lobby #root .section-h { margin: 12px 0 8px !important; gap: 5px !important; }
+  body.nc90.nc90-in-lobby #root .section-h h2 {
+    font: 900 clamp(17px,4.3vw,21px)/1.1 system-ui,sans-serif !important;
+    letter-spacing: -.3px !important;
+  }
+  body.nc90.nc90-in-lobby #root .section-h .secondary {
+    font-size: 10px !important; min-height: 37px !important;
+    padding: 6px 8px !important; line-height: 1.1 !important;
+    white-space: nowrap !important;
+  }
+  body.nc90.nc90-in-lobby #root .games {
+    display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    width: 100% !important; gap: 8px !important;
+  }
+  body.nc90.nc90-in-lobby #root .games button.game {
+    box-sizing: border-box !important; min-width: 0 !important;
+    min-height: 130px !important; padding: 10px 6px 9px !important;
+    border-radius: 15px !important;
+  }
+  body.nc90.nc90-in-lobby #root .games button.game > .art {
+    width: 44px !important; height: 44px !important;
+    font-size: 25px !important; margin-bottom: 6px !important;
+  }
+  body.nc90.nc90-in-lobby #root .games button.game > strong {
+    font-size: clamp(12px,3.2vw,15px) !important;
+  }
+  body.nc90.nc90-in-lobby #root .games button.game > small {
+    font-size: 10px !important;
+  }
+  body.nc90.nc90-in-lobby #root :is(.nc90-sidebar button,.nc90-profilebar button,.nc120-actions button,.game):focus-visible {
+    outline: 3px solid #fff5b9 !important; outline-offset: 2px !important;
+  }
+}
+@media (max-width: 360px) {
+  body.nc90.nc90-in-lobby #root .nc90-sidebar button {
+    font-size: 9px !important; padding-inline: 1px !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar .nc90-balance {
+    min-width: 55px !important; padding-inline: 4px !important;
+  }
+  body.nc90.nc90-in-lobby #root .nc90-profilebar small { font-size: 7px !important; }
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-actions > button {
+    font-size: 9px !important; padding-inline: 2px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.nc90.nc90-in-lobby #root .nc90-sidebar button,
+  body.nc90.nc90-in-lobby #root #nc120-audience .nc120-actions > button {
+    transition: none !important;
+  }
+}
