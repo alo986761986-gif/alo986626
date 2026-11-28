@@ -1,0 +1,23 @@
+name: Chiodo 129 Server Turn Tests
+on:
+  push:
+    branches: [feature/napoli-chiodo129-turn-server]
+    paths:
+      - chiodo-server/http.js
+      - chiodo-server/test-chiodo129-turn.js
+      - .github/workflows/chiodo129-turn-server.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check server syntax and new turn regression
+        run: |
+          node --check chiodo-server/http.js
+          node --test chiodo-server/test-chiodo129-turn.js
