@@ -1,0 +1,64 @@
+/* FX129 Chiodo online: Chat & Microphone in game settings, not on the table. */
+#chiodo121-online .ch-settings {
+ position:fixed!important;inset:0!important;z-index:2147483005!important;
+ display:grid!important;place-items:center!important;overflow:auto!important;
+ padding:max(12px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right))
+  max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))!important;
+ background:rgba(4,22,43,.91)!important;
+}
+#chiodo121-online .ch-settings-panel {
+ box-sizing:border-box;width:min(100%,430px)!important;max-height:calc(100dvh - 30px);
+ overflow-y:auto!important;scrollbar-width:thin;border-radius:17px;
+}
+#chiodo121-online .ch129-communications-label {
+ margin:16px 0 9px;padding-top:12px;border-top:1px solid #e9c98f66;text-align:center;
+}
+#chiodo121-online .ch129-communications-label h3 {
+ margin:0 0 5px;font-size:16px;color:#f6d590;
+}
+#chiodo121-online .ch129-communications-label p {
+ margin:0;font-size:12px;color:#e0e9dc;
+}
+#chiodo121-online .ch-settings-panel .ch-live {
+ position:relative!important;display:block!important;box-sizing:border-box;
+ width:100%!important;max-width:100%!important;height:auto!important;
+ margin:0!important;padding:12px 8px!important;
+ background:#062741aa!important;border:1px solid #f4d49673!important;border-radius:13px;
+}
+#chiodo121-online .ch-settings-panel .nc23-bar {
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+#chiodo121-online .ch-settings-panel .nc23-bar .ch-btn {
+ box-sizing:border-box;min-width:0;min-height:46px;padding:9px 6px!important;
+ font-size:12px!important;white-space:normal;touch-action:manipulation;
+}
+#chiodo121-online .ch-settings-panel #ch-live-status {
+ display:block;text-align:center;padding:7px 0;color:#f6ddb3;font-size:12px!important;
+}
+#chiodo121-online .ch-settings-panel #ch-chat-panel:not([hidden]) {
+ display:block;max-width:100%;margin-top:8px;padding:8px;
+ border-radius:10px;background:#061a31cc;
+}
+#chiodo121-online .ch-settings-panel #ch-chat-panel[hidden]{display:none!important}
+#chiodo121-online .ch-settings-panel #ch-chat-form{max-width:100%}
+#chiodo121-online .ch-settings-panel #ch-chat-text {
+ width:100%;min-width:0;box-sizing:border-box;border-radius:9px;padding:9px;min-height:44px;
+}
+#chiodo121-online .ch-settings-panel .nc25-voice-tools {
+ max-width:100%;overflow-wrap:anywhere;
+}
+#chiodo121-online .ch-settings-panel .nc25-voice-tools label {
+ display:flex;flex-wrap:wrap;gap:7px;
+}
+#chiodo121-online .ch-settings-panel .nc25-voice-tools label input {
+ flex:1;min-width:90px;max-width:100%;
+}
+#chiodo121-online .ch-settings-panel [data-ch-settings-close] {
+ display:block;width:100%;min-height:46px;margin:14px auto 4px;
+}
+#chiodo121-online>.ch-live{display:none!important}
+.ch129-next-note{display:block;padding:7px;color:#f6d590;font-size:12px}
+@media(max-width:360px){
+ #chiodo121-online .ch-settings-panel{padding:12px!important}
+ #chiodo121-online .ch-settings-panel .ch-live{padding:8px 5px!important}
+}
