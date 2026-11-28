@@ -6,9 +6,6 @@ algorithm 0x0103. This utility signs the exact release unsigned APK bytes.
 """
 import argparse,base64,hashlib,json,struct,zipfile
 from pathlib import Path
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes,serialization
-from cryptography.hazmat.primitives.asymmetric import padding
 
 MAGIC=b'APK Sig Block 42'
 V2_ID=0x7109871a
@@ -61,6 +58,9 @@ def request(apk,cert,out):
  print(json.dumps({k:v for k,v in payload.items() if k!='signedDataB64'}))
 
 def assemble(apk,cert,signfile,requestfile,out):
+ from cryptography import x509
+ from cryptography.hazmat.primitives import hashes,serialization
+ from cryptography.hazmat.primitives.asymmetric import padding
  data=Path(apk).read_bytes()
  req=json.loads(Path(requestfile).read_text())
  assert req['unsignedAPK_SHA256']==hashlib.sha256(data).hexdigest(),'Unsigned APK byte mismatch!'
