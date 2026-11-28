@@ -31,7 +31,7 @@ function log(r,s){r.log.unshift(s); if(r.log.length>8)r.log.length=8;}
 function newRoom(game,seats,format='individual'){housekeeping();if(rooms.size>=MAX_ROOMS)throw new Error('Server occupato: riprova tra poco. Le partite in corso sono protette.');const startAt=now();const r={id:uid(),game,seats,format,players:[],status:'waiting',deck:[],table:[],trick:[],trump:null,turn:0,scopes:Array(seats).fill(0),lastCapture:null,banker:seats-1,stood:[],friendRequests:new Set(),friendPairs:new Set(),scores:[],result:null,log:[],created:startAt,updated:startAt,matchDeadline:startAt+MATCH_WAIT}; rooms.set(r.id,r); return r;}
 function addPlayer(r,name,bot){const p={token:bot?null:uid(),name:String(name||'Giocatore').trim().slice(0,19)||'Giocatore',bot:!!bot,avatarId:bot?r.players.length%12:0,photo:null,photoMode:'avatar',profileVersion:0,lastSeen:now(),hand:[],pile:[]};r.players.push(p);if(p.token)playerRoom.set(p.token,r.id);return p;}
 function deal(r,count){for(let k=0;k<count;k++)for(let p of r.players)if(r.deck.length)p.hand.push(r.deck.pop());}
-function start(r){r.deck=shuffle(deck40());r.table=[];r.trick=[];r.turn=0;r.scopes=Array(r.seats).fill(0);r.lastCapture=null;r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.log=[];for(const p of r.players){p.hand=[];p.pile=[];}
+function start(r){r.botTurnAfter=0;r.turnRevision=0;r.deck=shuffle(deck40());r.table=[];r.trick=[];r.turn=0;r.scopes=Array(r.seats).fill(0);r.lastCapture=null;r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.log=[];for(const p of r.players){p.hand=[];p.pile=[];}
  if(r.game==='scopa'||r.game==='asso'||r.game==='ruba'){r.table=r.deck.splice(-4);deal(r,3);}
  else if(r.game==='scopone')deal(r,10);
  else if(r.game==='briscola'){deal(r,3);r.trump=r.deck[0]||null;}
@@ -187,12 +187,31 @@ function play(r,seat,move){if(r.status!=='playing'||r.turn!==seat)throw new Erro
    r.turn=winner;if(r.players.every(p=>p.hand.length===0))finishBriscola(r);
  }
 }
-function botStep(r){let limit=300;while(r.status==='playing'&&r.players[r.turn]?.bot&&limit-->0){const seat=r.turn, p=r.players[seat];if(r.game==='sette'){
- const total=p.hand.reduce((n,c)=>n+value(c),0);play(r,seat,{action:total<5.5?'hit':'stand'});
+// FX132: each CPU plays only on its own turn, visibly and one move at a time.
+// The next bot move is delayed so the other player can see the active avatar.
+// This is a server-side state transition, never a client-side fake animation.
+const CPU_TURN_DELAY_MS=950;
+function botStep(r){
+ if(r.status!=='playing'||!r.players[r.turn]?.bot){r.botTurnAfter=0;return false;}
+ const at=now();
+ if(!r.botTurnAfter){r.botTurnAfter=at+CPU_TURN_DELAY_MS;return false;}
+ if(at<r.botTurnAfter)return false;
+ const seat=r.turn,p=r.players[seat];
+ if(r.game==='sette'){
+   const total=p.hand.reduce((n,c)=>n+value(c),0);
+   play(r,seat,{action:total<5.5?'hit':'stand'});
  }else{
- const card=p.hand[0];if(!card)break;const ch=getChoices(r,seat,card.id)[0];play(r,seat,{card:card.id,...ch});
- }}if(limit<=0)log(r,'Limite mosse automatiche raggiunto.');}
-function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {matchDeadline:r.status==='waiting'&&!r.private?(r.matchDeadline||r.created+MATCH_WAIT):0,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
+   const card=p.hand[0];
+   if(!card){r.botTurnAfter=at+CPU_TURN_DELAY_MS;return false;}
+   const choices=getChoices(r,seat,card.id);
+   if(!choices.length){r.botTurnAfter=at+CPU_TURN_DELAY_MS;return false;}
+   play(r,seat,{card:card.id,...choices[0]});
+ }
+ r.turnRevision=(r.turnRevision||0)+1;
+ r.botTurnAfter=r.status==='playing'&&r.players[r.turn]?.bot?at+CPU_TURN_DELAY_MS:0;
+ return true;
+}
+function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchDeadline:r.status==='waiting'&&!r.private?(r.matchDeadline||r.created+MATCH_WAIT):0,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
 function action(token,move){const {r,seat}=auth(token);play(r,seat,move);botStep(r);return state(token);}
 function opts(token,card){const {r,seat}=auth(token);botStep(r);return {options:getChoices(r,seat,card)};}
 function housekeeping(){const n=now();let removed=0;

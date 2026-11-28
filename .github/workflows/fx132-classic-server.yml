@@ -1,0 +1,25 @@
+name: FX132 classical server turn tests
+on:
+  push:
+    branches:
+      - feature/napoli-fx132-classic-turn-server
+    paths:
+      - 'napoli-carte-3d/backend/engine.js'
+      - 'napoli-carte-3d/backend/test-turn132.js'
+      - '.github/workflows/fx132-classic-server.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  classic-turns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and server turn tests
+        run: |
+          node --check napoli-carte-3d/backend/engine.js
+          node --test napoli-carte-3d/backend/test-turn132.js
