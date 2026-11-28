@@ -74,6 +74,24 @@ for filename,raw in zip(('nc130-unified-gamebar.js','nc130-unified-gamebar.css')
     (assets/filename).write_bytes(raw)
 # The stylesheet and script are last so all game-specific rendering can finish first.
 web=web.replace('</body>','<link rel="stylesheet" href="nc130-unified-gamebar.css?v=130"><script src="nc130-unified-gamebar.js?v=130"></script></body>',1)
+# FX131: Emerald Royale table, Chiodo 121 offline/online ONLY.
+# Reconstruct verified source scripts/styles, avoid modifying other games.
+emerald_data=(ST/'nc131-emerald-bundle.b64').read_text('ascii').strip()
+if hashlib.sha256(emerald_data.encode('ascii')).hexdigest()!='b22efc4326c4caf3d95f81b15cc9b88e538935b9afaace050e09919015ad037e':
+    raise RuntimeError('FX131 Emerald Royale package SHA256 mismatch')
+import types,zlib
+emerald_blob=zlib.decompress(base64.b64decode(emerald_data,validate=True))
+if not emerald_blob.startswith(b'FX131_SCENE_PATCH\n') or emerald_blob.count(b'\n---EMERALD_STYLE---\n')!=1:
+    raise RuntimeError('FX131 visual source marker missing')
+patch_source, emerald_css = emerald_blob[len(b'FX131_SCENE_PATCH\n'):].split(b'\n---EMERALD_STYLE---\n',1)
+if len(patch_source)<2500 or len(emerald_css)<11000 or not emerald_css.startswith(b'/* FX131'):
+    raise RuntimeError('FX131 renderer or stylesheet truncated')
+# Use a separate module object; all modifications are fail-closed.
+mod131=types.ModuleType('fx131_emerald_patch')
+exec(compile(patch_source,'fx131-emerald-scene-patch.py','exec'),mod131.__dict__)
+mod131.apply(assets)
+(assets/'nc131-emerald-royale.css').write_bytes(emerald_css)
+web=web.replace('</body>','<link rel="stylesheet" href="nc131-emerald-royale.css?v=131"></body>',1)
 index.write_text(web,'utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
@@ -88,9 +106,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 130',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.2'",s,count=1)
-if not ('versionCode 130' in s and "versionName '9.14.2'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 131',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.3'",s,count=1)
+if not ('versionCode 131' in s and "versionName '9.14.3'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
