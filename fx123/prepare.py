@@ -32,6 +32,17 @@ web=index.read_text('utf-8')
 tag='<script src="nc122-ads-ui.js?v=123"></script>'
 if '</body>' not in web or 'nc121-card-motion.js' not in web:raise RuntimeError('Missing FIX121 web entrypoints')
 web=web.replace('</body>',tag+'</body>',1)
+# FX126: add the standalone, presentation-only compact Cartoon Edition lobby.
+# Preserve the FIX121 asset archive byte-for-byte and do not alter the games.
+css_name='nc126-unified-lobby.css'
+css_src=ST/css_name
+if not css_src.is_file() or css_src.stat().st_size<8000:
+    raise RuntimeError('FX126 lobby stylesheet missing or truncated')
+shutil.copy2(css_src,assets/css_name)
+css_tag='<link rel="stylesheet" href="nc126-unified-lobby.css?v=126">'
+if web.count('</body>')!=1 or css_tag in web:
+    raise RuntimeError('Cannot safely integrate the FX126 stylesheet')
+web=web.replace('</body>',css_tag+'</body>',1)
 index.write_text(web,'utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
@@ -46,9 +57,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b','versionCode 125',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.7'",s,count=1)
-if not ('versionCode 125' in s and "versionName '9.13.7'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b','versionCode 126',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.13.8'",s,count=1)
+if not ('versionCode 126' in s and "versionName '9.13.8'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -81,8 +92,8 @@ assert 'Ricompensa: 350 crediti virtuali.' in w
 assert 'Guarda un annuncio · +350 crediti' in w
 main.write_text(s,'utf-8')
 # Check critical user-visible and native anchors.
-assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web
+assert 'nc122-ads-ui.js?v=123' in web and 'nc121-card-motion.js' in web and css_tag in web
 assert 'getCurrentOrientationAnchoredAdaptiveBannerAdSize' in (java_dir/'FxAdsController.java').read_text('utf-8')
 assert 'private FxAdsController fxAds;' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.7(125) real-reward candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.13.8(126) unified-lobby candidate (NOT APPROVED FOR RELEASE).')
