@@ -10,7 +10,7 @@ python3 - <<'PY'
 import json,hashlib,base64
 from pathlib import Path
 r=json.loads(Path('fx123/FX123_SIGN_REQUEST.json').read_text())
-cert=base64.b64decode(Path('fx123/public-cert.der.b64').read_text(),validate=True)
+cert=base64.b64decode(Path('fx123/public-cert.der.b64').read_text().strip(),validate=True)
 assert r['unsignedAPK_size']>1_000_000
 assert r['certSHA1']=='bfdbf8bb1f967b8bd70055ea5812ffe8b933c3c9'
 assert r['certSHA256']==hashlib.sha256(cert).hexdigest()=='e5cc0567a6c051bd16966433b292521ecbb9fcf9a4ffdbf319a182bb9c4f5668'
