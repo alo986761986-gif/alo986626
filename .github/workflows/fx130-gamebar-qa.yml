@@ -1,0 +1,150 @@
+name: FX130 unified cartoon gamebar Android QA
+on:
+  push:
+    branches:
+      - feature/napoli-fx130-unified-cartoon-gamebar
+    paths:
+      - 'fx123/nc126-unified-lobby.css'
+      - 'fx123/nc127-rewarded-dialog.css'
+      - 'fx123/FxAdsController.java'
+      - 'fx123/nc122-ads-ui.js'
+      - 'fx123/prepare.py'
+      - 'fx123/nc130-gamebar-bundle.b64'
+      - '.github/workflows/fx130-gamebar-qa.yml'
+      - 'fx123/fx129-chiodo-patch.py'
+      - 'fx123/nc129-chiodo-settings.css'
+      - 'server/test-chiodo129-mobile.js'
+      - 'server/test-chiodo129-mobile.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-debug-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Remove unused untrusted legacy Gradle wrapper JAR
+        run: rm -f android/gradle/wrapper/gradle-wrapper.jar
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Android 36 SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Restore FX125 and apply presentation-only FX126 CSS
+        run: python3 fx123/prepare.py
+      - name: Check source and preserve AdMob unit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/assets/index.html').read_text('utf-8')
+          css=Path('app/src/main/assets/nc126-unified-lobby.css').read_text('utf-8')
+          java=Path('app/src/main/java/it/napolicarte/game/MainActivity.java').read_text('utf-8')
+          gradle=Path('app/build.gradle').read_text('utf-8')
+          assert src.count('nc126-unified-lobby.css?v=126')==1
+          assert 'nc121-card-motion.js' in src and 'nc122-ads-ui.js' not in src
+          assert 'NCFxAdsNative' not in java
+          assert not Path('app/src/main/java/it/napolicarte/game/FxAdsController.java').exists()
+          assert not Path('app/src/main/assets/nc122-ads-ui.js').exists()
+          assert 'body.nc90.nc90-in-lobby' in css
+          assert 'nc127-rewarded-dialog.css?v=127' in src
+          assert 'rewardedNoFillUntil' in java
+          assert 'Nessun video premiato disponibile ora' in java
+          assert 'NC_AD_VERIFIED' in Path('app/src/main/assets/wallet.js').read_text('utf-8')
+          assert 'ca-app-pub-3210480040948197/2741981193' in java
+          assert "versionCode 130" in gradle and "versionName '9.14.2'" in gradle
+          print('PASS: source, version 9.14.2 (130), FX125 assets, real rewarded ad ID')
+          PY
+      - name: Regression tests Chiodo CPU and online settings
+        run: |
+          node --check app/src/main/assets/chiodo.js
+          node --check app/src/main/assets/chiodo-network.js
+          node --test server/test-chiodo129-mobile.js
+      - name: Validate FX130 shared toolbar for all game families
+        run: |
+          node --check app/src/main/assets/nc130-unified-gamebar.js
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/assets/index.html').read_text('utf-8')
+          script=Path('app/src/main/assets/nc130-unified-gamebar.js').read_text('utf-8')
+          css=Path('app/src/main/assets/nc130-unified-gamebar.css').read_text('utf-8')
+          assert src.count('nc130-unified-gamebar.js?v=130') == 1
+          assert src.count('nc130-unified-gamebar.css?v=130') == 1
+          for selector in ('#chiodo121','#chiodo121-online','#ncx-screen','#nc91-banco','#nc92-online','#root .hud'):
+            assert selector in script,selector
+          assert 'nc130-market' in script and 'nc130-rules' in script and 'nc130-settings' in script
+          assert '#chiodo121.ch65.nc130-unified' in css
+          assert 'data-nc-wallet' in script
+          assert 'NC_WALLET?.balance?.()' in script
+          assert 'ca-app-pub-' not in script
+          print('PASS: single toolbar, six game contexts, responsive CSS and wallet binding')
+          PY
+      - name: Build Android SDK debug APK for QA only
+        run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleDebug -x :app:prepareExpansionIndex
+      - name: Inspect debug APK signature and assets
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          python3 - <<'PY'
+          import zipfile
+          p='app/build/outputs/apk/debug/app-debug.apk'
+          with zipfile.ZipFile(p) as z:
+            assert z.testzip() is None
+            names=z.namelist()
+            assert 'assets/nc126-unified-lobby.css' in names
+            assert 'assets/nc127-rewarded-dialog.css' in names
+            assert 'assets/nc129-chiodo-settings.css' in names
+            assert 'assets/nc130-unified-gamebar.css' in names
+            assert 'assets/nc130-unified-gamebar.js' in names
+            assert b'NC129_CHIODO_ATTACH_COMMUNICATIONS' in z.read('assets/chiodo-network.js')
+            assert 'assets/nc121-card-motion.js' in names
+            assert 'assets/nc122-ads-ui.js' not in names
+            assert b'ca-app-pub-3210480040948197/2741981193' in b''.join(z.read(n) for n in names if n.startswith('classes') and n.endswith('.dex'))
+            assert b'FxAdsController' not in b''.join(z.read(n) for n in names if n.startswith('classes') and n.endswith('.dex'))
+          print('PASS: FX130 and restored game assets included in Android APK')
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Build clean unsigned release for local original FX-key signing
+        run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease -x :app:prepareExpansionIndex
+      - name: Verify unsigned release contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 - <<'PY'
+          import zipfile,hashlib
+          p='app/build/outputs/apk/release/app-release-unsigned.apk'
+          with zipfile.ZipFile(p) as z:
+            assert z.testzip() is None
+            assert 'assets/nc126-unified-lobby.css' in z.namelist()
+            assert 'assets/nc127-rewarded-dialog.css' in z.namelist()
+            assert 'assets/nc129-chiodo-settings.css' in z.namelist()
+            assert 'assets/nc130-unified-gamebar.css' in z.namelist()
+            assert 'assets/nc130-unified-gamebar.js' in z.namelist()
+            assert 'assets/nc121-card-motion.js' in z.namelist()
+            assert 'assets/nc122-ads-ui.js' not in z.namelist()
+            assert b'FxAdsController' not in b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+            print('Release unsigned SHA256:',hashlib.sha256(open(p,'rb').read()).hexdigest())
+          PY
+      - name: Upload clean unsigned release for local FX signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPOLI_FX130_9_14_2_UNSIGNED_RELEASE
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save installable QA APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPOLI_FX130_9_14_2_DEBUG_TEST_ONLY
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
