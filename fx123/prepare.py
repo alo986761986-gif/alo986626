@@ -92,11 +92,11 @@ assert 'syncVerifiedRewards();' in s and 'adEvent("pending","Ricompensa in verif
 s=swap(s,'    private boolean adBusy=false, adsInitialized=false;',
   '    private boolean adBusy=false, adsInitialized=false;') if False else s
 s=swap(s,'    private final String adUnit="ca-app-pub-3210480040948197/2741981193";',
-  '    private final String adUnit="ca-app-pub-3210480040948197/2741981193";\\n    private long rewardedNoFillUntil=0L;')
+  '    private final String adUnit="ca-app-pub-3210480040948197/2741981193";\n    private long rewardedNoFillUntil=0L;')
 s=swap(s,'        adBusy=true;adEvent("loading","Verifica consenso e caricamento pubblicità…");',
-  '        long remaining=rewardedNoFillUntil-android.os.SystemClock.elapsedRealtime();\\n        if(remaining>0){adEvent("cooldown","Nessun video disponibile ora. Riprova fra "+Math.max(1,(remaining+999)/1000)+" secondi.");return;}\\n        adBusy=true;adEvent("loading","Verifica consenso e caricamento pubblicità…");')
+  '        long remaining=rewardedNoFillUntil-android.os.SystemClock.elapsedRealtime();\n        if(remaining>0){adEvent("cooldown","Nessun video disponibile ora. Riprova fra "+Math.max(1,(remaining+999)/1000)+" secondi.");return;}\n        adBusy=true;adEvent("loading","Verifica consenso e caricamento pubblicità…");')
 s=swap(s,'adBusy=false;adEvent("error","Annuncio non disponibile. Riprova più tardi. ("+error.getCode()+")");',
-  'adBusy=false;\\n                    if(error.getCode()==3){rewardedNoFillUntil=android.os.SystemClock.elapsedRealtime()+60000L;adEvent("cooldown","Nessun video premiato disponibile ora. Riprova fra 60 secondi.");}\\n                    else adEvent("error","Impossibile caricare il video premiato ("+error.getCode()+"). Riprova più tardi.");')
+  'adBusy=false;\n                    if(error.getCode()==3){rewardedNoFillUntil=android.os.SystemClock.elapsedRealtime()+60000L;adEvent("cooldown","Nessun video premiato disponibile ora. Riprova fra 60 secondi.");}\n                    else adEvent("error","Impossibile caricare il video premiato ("+error.getCode()+"). Riprova più tardi.");')
 # Exact FIX121 wallet contains user-facing 350-credit reward text. The client
 # displays "pending", never credits anything before Google SSV and database grant.
 wallet=assets/'wallet.js'
