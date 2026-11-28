@@ -52,6 +52,16 @@ if not extra_css.is_file() or extra_css.stat().st_size<1500:
     raise RuntimeError('FX127 rewarded dialog style missing')
 shutil.copy2(extra_css,assets/'nc127-rewarded-dialog.css')
 web=web.replace('</body>','<link rel="stylesheet" href="nc127-rewarded-dialog.css?v=127"></body>',1)
+# FX129: patch only Chiodo 121 on-device engine and online game settings.
+# Safe restoration: preserve exact original game assets until this fail-closed patch.
+from importlib.machinery import SourceFileLoader
+patch129=SourceFileLoader('fx129_chiodo_patch',str(ST/'fx129-chiodo-patch.py')).load_module()
+patch129.apply(assets)
+css129=ST/'nc129-chiodo-settings.css'
+if not css129.is_file() or css129.stat().st_size<2500:
+    raise RuntimeError('Missing FX129 Chiodo settings stylesheet')
+shutil.copy2(css129,assets/'nc129-chiodo-settings.css')
+web=web.replace('</body>','<link rel="stylesheet" href="nc129-chiodo-settings.css?v=129"></body>',1)
 index.write_text(web,'utf-8')
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
@@ -66,9 +76,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b','versionCode 128',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.0'",s,count=1)
-if not ('versionCode 128' in s and "versionName '9.14.0'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 129',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.1'",s,count=1)
+if not ('versionCode 129' in s and "versionName '9.14.1'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -120,7 +130,7 @@ assert 'Ricompensa: 350 crediti virtuali.' in w
 assert 'Guarda un annuncio · +350 crediti' in w
 main.write_text(s,'utf-8')
 # Check critical user-visible and native anchors.
-assert 'nc121-card-motion.js' in web and css_tag in web and 'nc127-rewarded-dialog.css?v=127' in web
+assert 'nc121-card-motion.js' in web and css_tag in web and 'nc127-rewarded-dialog.css?v=127' in web and 'nc129-chiodo-settings.css?v=129' in web
 assert 'nc122-ads-ui.js' not in web
 assert 'NCFxAdsNative' not in s and 'FxAdsController' not in s
 assert not (java_dir/'FxAdsController.java').exists()
@@ -128,4 +138,4 @@ assert not (assets/'nc122-ads-ui.js').exists()
 assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
 assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.0(128) rewarded-video-only candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.1(129) Chiodo-turn-settings candidate (NOT APPROVED FOR RELEASE).')
