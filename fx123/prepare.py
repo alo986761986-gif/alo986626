@@ -66,6 +66,11 @@ for marker in ('@Override public void onPause(){','@Override public void onResum
 # Never mix an old live rewarded ID from it.napolicarte.game with the FX test banner.
 old_reward='private final String adUnit="ca-app-pub-3210480040948197/3818748399";'
 new_reward='private final String adUnit="ca-app-pub-3940256099942544/5224354917";'
+# FX production rewarded unit confirmed by owner; do not activate until AdMob SSV
+# callback URL and 350-credit reward settings are verified and backend deployed.
+fx_reward_production='ca-app-pub-3210480040948197/2741981193'
+assert fx_reward_production not in (new_reward,old_reward)
+
 s=swap(s,old_reward,new_reward)
 # Test videos must NEVER produce local or server-side virtual credit assignments.
 s=swap(s,'ad.setServerSideVerificationOptions(new com.google.android.gms.ads.rewarded.ServerSideVerificationOptions.Builder().setUserId(user.getUid()).build());',
