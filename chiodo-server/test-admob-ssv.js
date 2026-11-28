@@ -27,7 +27,7 @@ function signedContent(raw,content=raw,privateKey=keyPair.privateKey){
  return raw+'&signature='+signature+'&key_id='+keyId;
 }
 
-function harness({database=true}={}){
+function harness({database=true,fxUnit=''}={}){
  const calls={keyFetches:0,pools:0,queries:[]};
  class Pool{
   constructor(){calls.pools++;}
@@ -37,7 +37,7 @@ function harness({database=true}={}){
  const module={exports:{}};
  const context=vm.createContext({
   module,exports:module.exports,Buffer,URLSearchParams,AbortSignal,
-  process:{env:database?{DATABASE_URL:'postgres://isolated-test.invalid/test'}:{}},
+  process:{env:{...(database?{DATABASE_URL:'postgres://isolated-test.invalid/test'}:{}),...(fxUnit?{NC_FX_ADMOB_REWARDED_UNIT_ID:fxUnit}:{})}},
   require(name){
    if(name==='node:crypto')return crypto;
    if(name==='pg')return {Pool};
@@ -309,4 +309,44 @@ test('tampered synthetic probes cannot bypass signature verification',async()=>{
   assert.deepEqual(await h.callback(altered),{status:403,body:{error:'Invalid signature'}});
   assertNoDatabase(h);
  }
+});
+
+const FX_REWARDED_FIXTURE='ca-app-pub-3210480040948197/2741981193'; // FX rewarded ad unit supplied by app owner
+test('FX rewards are disabled until an explicitly configured real rewarded unit',async()=>{
+ const h=harness();
+ assert.deepEqual(await h.callback(signed({ad_unit:FX_REWARDED_FIXTURE})),
+  {status:400,body:{error:'Unexpected reward'}});
+ assertNoDatabase(h);
+});
+test('FX configured rewarded unit accepts only signed 350-credit transactions',async()=>{
+ for(const unit of [FX_REWARDED_FIXTURE,FX_REWARDED_FIXTURE.split('/')[1]]){
+  const h=harness({fxUnit:FX_REWARDED_FIXTURE});
+  assert.deepEqual(await h.callback(signed({ad_unit:unit})),{status:200,body:{ok:true}});
+  assert.deepEqual(h.calls.queries[1].values,['unit_test_transaction_1','normal_firebase_uid']);
+  assert.equal(h.calls.queries.length,2);
+ }
+});
+test('FX rewarded configuration refuses test, banner, interstitial and legacy unit IDs',async()=>{
+ for(const candidate of [
+  'ca-app-pub-3940256099942544/5224354917',
+  'ca-app-pub-3210480040948197/6748674814',
+  'ca-app-pub-3210480040948197/8612420823',
+  'ca-app-pub-3210480040948197/3818748399',
+  'ca-app-pub-9999999999999999/9998887776',
+  'ca-app-pub-3210480040948197/1234'
+ ]){
+  const h=harness({fxUnit:candidate});
+  const result=await h.callback(signed({ad_unit:FX_REWARDED_FIXTURE}));
+  assert.deepEqual(result,{status:400,body:{error:'Unexpected reward'}});
+  assertNoDatabase(h);
+ }
+});
+test('FX cannot credit without valid Google signature or with wrong reward amount',async()=>{
+ const h=harness({fxUnit:FX_REWARDED_FIXTURE});
+ const raw=signed({ad_unit:FX_REWARDED_FIXTURE});
+ assert.deepEqual(await h.callback(raw.replace('reward_amount=350','reward_amount=351')),
+  {status:403,body:{error:'Invalid signature'}});
+ const amount=await h.callback(signed({ad_unit:FX_REWARDED_FIXTURE,reward_amount:'351'}));
+ assert.deepEqual(amount,{status:400,body:{error:'Unexpected reward'}});
+ assertNoDatabase(h);
 });
