@@ -33,10 +33,10 @@ export UPLOAD_KEYSTORE= UPLOAD_KEYSTORE_BASE64= UPLOAD_STORE_PASSWORD= UPLOAD_KE
 gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease -x :app:prepareExpansionIndex
 apk="$ROOT/app/build/outputs/apk/release/app-release-unsigned.apk"
 test -s "$apk"
-cp "$apk" "$OUT/NAPOLI_CARTE_FX_9_13_5_ADMOB_TEST_UNFIRMED_UNSIGNED.apk"
+cp "$apk" "$OUT/NAPOLI_CARTE_FX_9_13_6_REWARDED_TEST_UNSIGNED.apk"
 sha256sum "$OUT/"*.apk > "$OUT/SHA256SUMS.txt"
 cat > "$OUT/README.txt" <<'EOF'
-Napoli Carte FX 9.13.5 FX123: compiled Android SDK unsigned TEST BUILD.
+Napoli Carte FX 9.13.6 FX124: compiled Android SDK unsigned TEST BUILD.
 THE APK IS NOT INSTALLABLE until signed with the original FX keystore (not uploaded to Render).
 All ad requests use Google's demo test IDs. No revenue or live AdMob unit will be charged.
 Base native code restored from 9.14 source branch; user-facing FIX121 assets restored from exact source archive.
@@ -44,7 +44,7 @@ Not yet verified on real Android devices. Does not assert full behavior parity w
 EOF
 printf 'APK_TEST_BUILD_COMPLETE\n'
 # Expose ONLY a public-key signing request. Never upload the private keystore.
-python3 fx123/offline-v2-sign.py request --apk "$OUT/NAPOLI_CARTE_FX_9_13_5_ADMOB_TEST_UNFIRMED_UNSIGNED.apk" --cert fx123/public-cert.der.b64 --out "$OUT/FX123_SIGN_REQUEST.json"
+python3 fx123/offline-v2-sign.py request --apk "$OUT/NAPOLI_CARTE_FX_9_13_6_REWARDED_TEST_UNSIGNED.apk" --cert fx123/public-cert.der.b64 --out "$OUT/FX123_SIGN_REQUEST.json"
 echo 'BEGIN_FX123_SIGN_REQUEST'
 cat "$OUT/FX123_SIGN_REQUEST.json"
 echo 'END_FX123_SIGN_REQUEST'
