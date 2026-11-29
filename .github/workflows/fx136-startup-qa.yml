@@ -1,0 +1,308 @@
+name: FX136 Extended Startup Android QA
+on:
+  push:
+    branches:
+      - feature/napoli-fx136-long-startup-sequence
+    paths:
+      - 'fx123/nc126-unified-lobby.css'
+      - 'fx123/nc127-rewarded-dialog.css'
+      - 'fx123/FxAdsController.java'
+      - 'fx123/nc122-ads-ui.js'
+      - 'fx123/prepare.py'
+      - 'fx123/nc130-gamebar-bundle.b64'
+      - 'fx123/nc131-emerald-bundle.b64'
+      - 'fx123/fx132-turn-patch.py'
+      - 'fx123/nc132-turn-feedback.js'
+      - 'fx123/nc132-turn-feedback.css'
+      - '.github/workflows/fx136-startup-qa.yml'
+      - 'app/src/main/java/it/napolicarte/game/MainActivity.java'
+      - 'app/src/main/java/it/napolicarte/game/SplashActivity.java'
+      - 'fx123/nc135-cartoon-lobby.css'
+      - 'fx123/nc135-lobby-music.js'
+      - 'server/restore_bass_audio.sh'
+      - 'server/bass_audio_parts/**'
+      - 'app/src/main/java/it/napolicarte/game/AccountActivity.java'
+      - 'fx123/nc133-cartoon-menu.css'
+      - 'fx123/nc133-cartoon-internal.css'
+      - 'fx123/fx129-chiodo-patch.py'
+      - 'fx123/nc129-chiodo-settings.css'
+      - 'server/test-chiodo129-mobile.js'
+      - 'server/test-chiodo129-mobile.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-debug-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Remove unused untrusted legacy Gradle wrapper JAR
+        run: rm -f android/gradle/wrapper/gradle-wrapper.jar
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Android 36 SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Restore FX125 and apply presentation-only FX126 CSS
+        run: python3 fx123/prepare.py
+      - name: Check source and preserve AdMob unit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/assets/index.html').read_text('utf-8')
+          css=Path('app/src/main/assets/nc126-unified-lobby.css').read_text('utf-8')
+          java=Path('app/src/main/java/it/napolicarte/game/MainActivity.java').read_text('utf-8')
+          gradle=Path('app/build.gradle').read_text('utf-8')
+          assert src.count('nc126-unified-lobby.css?v=126')==1
+          assert 'nc121-card-motion.js' in src and 'nc122-ads-ui.js' not in src
+          assert 'NCFxAdsNative' not in java
+          assert not Path('app/src/main/java/it/napolicarte/game/FxAdsController.java').exists()
+          assert not Path('app/src/main/assets/nc122-ads-ui.js').exists()
+          assert 'body.nc90.nc90-in-lobby' in css
+          assert 'nc127-rewarded-dialog.css?v=127' in src
+          assert 'rewardedNoFillUntil' in java
+          assert 'Nessun video premiato disponibile ora' in java
+          assert 'NC_AD_VERIFIED' in Path('app/src/main/assets/wallet.js').read_text('utf-8')
+          assert 'ca-app-pub-3210480040948197/2741981193' in java
+          assert "versionCode 136" in gradle and "versionName '9.14.8'" in gradle
+          print('PASS: source, version 9.14.8 (136), FX125 assets, real rewarded ad ID')
+          PY
+      - name: Regression tests Chiodo CPU and online settings
+        run: |
+          node --check app/src/main/assets/chiodo.js
+          node --check app/src/main/assets/chiodo-network.js
+          node --test server/test-chiodo129-mobile.js
+      - name: Validate FX130 shared toolbar for all game families
+        run: |
+          node --check app/src/main/assets/nc130-unified-gamebar.js
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/assets/index.html').read_text('utf-8')
+          script=Path('app/src/main/assets/nc130-unified-gamebar.js').read_text('utf-8')
+          css=Path('app/src/main/assets/nc130-unified-gamebar.css').read_text('utf-8')
+          assert src.count('nc130-unified-gamebar.js?v=130') == 1
+          assert src.count('nc130-unified-gamebar.css?v=130') == 1
+          for selector in ('#chiodo121','#chiodo121-online','#ncx-screen','#nc91-banco','#nc92-online','#root .hud'):
+            assert selector in script,selector
+          assert 'nc130-market' in script and 'nc130-rules' in script and 'nc130-settings' in script
+          assert '#chiodo121.ch65.nc130-unified' in css
+          assert 'data-nc-wallet' in script
+          assert 'NC_WALLET?.balance?.()' in script
+          assert 'ca-app-pub-' not in script
+          print('PASS: single toolbar, six game contexts, responsive CSS and wallet binding')
+          PY
+      - name: Verify Emerald Royale table-only rendering changes
+        run: |
+          node --check app/src/main/assets/chiodo.js
+          node --check app/src/main/assets/chiodo-scene65.js
+          python3 - <<'PY'
+          from pathlib import Path
+          assets=Path('app/src/main/assets')
+          web=(assets/'index.html').read_text('utf-8')
+          css=(assets/'nc131-emerald-royale.css').read_text('utf-8')
+          scene=(assets/'chiodo-scene65.js').read_text('utf-8')
+          table=(assets/'chiodo.js').read_text('utf-8')
+          assert web.count('nc131-emerald-royale.css?v=131')==1
+          assert '#chiodo121.ch65' in css and '#chiodo121-online.ch65' in css
+          assert "draw(rec,'rim',model(0,.006,0,1.795" in scene
+          assert 'EMERALD ROYALE' in scene
+          assert 'Do NOT draw standing busts on the felt' in scene
+          assert 'Seated companions remain small' not in scene
+          assert 'roundStarter' in table
+          assert 'Emerald Royale' in table
+          assert 'nc130-unified-gamebar.js?v=130' in web
+          assert 'nc129-chiodo-settings.css?v=129' in web
+          print('PASS: Chiodo only, no duplicated avatar, responsive fallback, existing controls preserved')
+          PY
+      - name: Verify all classic turn ownership and expansion feedback
+        run: |
+          node --check app/src/main/assets/nc132-turn-feedback.js
+          node --check app/src/main/assets/expansion-ui.js
+          python3 - <<'PY'
+          from pathlib import Path
+          a=Path('app/src/main/assets')
+          web=(a/'index.html').read_text('utf-8')
+          turn=(a/'nc132-turn-feedback.js').read_text('utf-8')
+          expansion=(a/'expansion-ui.js').read_text('utf-8')
+          assert web.count('const NC132_CPU_DELAY=950')==2
+          assert web.count('turnRevision:r.turnRevision||0')==2
+          assert web.count('nc132-turn-feedback.js?v=132')==1
+          assert web.count('nc132-turn-feedback.css?v=132')==1
+          assert "stateCache.turn!==stateCache.seat" in web
+          assert "r.turn!==seat)throw new Error('Non è il tuo turno')" in web
+          assert "NC132_TURN_FEEDBACK?.(host,s,'expansion')" in expansion
+          assert 'nc3d_sound' in turn
+          assert 'nc130-unified-gamebar.js?v=130' in web
+          assert 'nc131-emerald-royale.css?v=131' in web
+          assert 'nc122-ads-ui.js' not in web
+          print('PASS: all six classic engines paced, synced expansion, user sound preference')
+          PY
+      - name: Validate cartoon settings and nested sections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          a=Path('app/src/main/assets')
+          h=(a/'index.html').read_text('utf-8')
+          for name in ('nc133-cartoon-menu.css','nc133-cartoon-internal.css'):
+            assert (a/name).stat().st_size > 3500
+            assert h.count(name+'?v=133')==1
+          m=(a/'nc133-cartoon-menu.css').read_text('utf-8')
+          c=(a/'nc133-cartoon-internal.css').read_text('utf-8')
+          for selector in ('#nc76-overlay','.nc76-entry','.nc76-setting','.nc76-bottom'):
+            assert selector in m
+          for selector in ('.nc79-overlay','.nc70-overlay','.nc71-overlay','.nc77-overlay','.nc78-overlay','#nc-market83'):
+            assert selector in c
+          assert 'nc76-menu-open' in h
+          assert 'nc133-cartoon-internal.css?v=133' in h
+          print('PASS: cartoon menu + profile, friends, bonuses, chat, support, market')
+          PY
+      - name: Check native login and signed-in account screen
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/java/it/napolicarte/game/AccountActivity.java').read_text('utf-8')
+          assert src.count('private void render()')==1
+          for marker in ('FX134 Cartoon Royale','accountCard(FirebaseUser user)','legalLinks()','actionPair(',
+                         'PrivacyLinks.privacyPolicy(this)','PrivacyLinks.accountDeletion(this)',
+                         'this::googleAccess','this::submit','this::enter',
+                         'auth.signInWithCredential','auth.createUserWithEmailAndPassword',
+                         'sendPasswordResetEmail','PushDeviceManager.unlinkOnLogout',
+                         'setOnApplyWindowInsetsListener','WindowInsetsCompat.Type.ime()',
+                         'Gioca come ospite','Continua con Google'):
+            assert marker in src, marker
+          assert src.index('legalLinks();')>src.index('accountCard(user)')
+          assert src.index('fullAction("Gioca come ospite"')<src.rindex('legalLinks();')
+          assert "versionCode 136" in Path('app/build.gradle').read_text('utf-8')
+          assert "versionName '9.14.8'" in Path('app/build.gradle').read_text('utf-8')
+          print('PASS: both native account screens preserve all authentication functions')
+          PY
+      - name: Validate restored audio and FX135 lobby
+        run: |
+          node --check app/src/main/assets/welcome74.js
+          node --check app/src/main/assets/nc135-lobby-music.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          a=Path('app/src/main/assets')
+          p=a/'music/alfonso-neri-bass-on-fire.mp3'
+          assert p.stat().st_size==11464051
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='fa8d6915ed5cbbef467a345eae1cfeecf46e6fd84cba5fd07580d41715865226'
+          h=(a/'index.html').read_text('utf8')
+          assert h.count('nc135-cartoon-lobby.css?v=135')==1
+          assert h.count('nc135-lobby-music.js?v=135')==1
+          assert 'music/alfonso-neri-bass-on-fire.mp3' in (a/'welcome74.js').read_text('utf8')
+          assert 'if(on)pauseMusic()' in (a/'welcome74.js').read_text('utf8')
+          assert 'nc74_music_enabled' in (a/'welcome74.js').read_text('utf8')
+          assert '#root .intro' in (a/'nc135-cartoon-lobby.css').read_text('utf8')
+          print('PASS: original soundtrack restored, game pause, preference, hero and control')
+          PY
+      - name: Verify startup sequence durations and no boot flicker
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/java/it/napolicarte/game/MainActivity.java').read_text('utf8')
+          splash=Path('app/src/main/java/it/napolicarte/game/SplashActivity.java').read_text('utf8')
+          assets=Path('app/src/main/assets')
+          assert 'FX136_LOADING_MS=6500L' in src
+          assert 'FX136_STUDIO_MS=6000L' in src
+          assert 'fx136TryReveal' in src and 'fx136PageReady=true' in src
+          assert 'fx136StartedAt+FX136_LOADING_MS+FX136_STUDIO_MS' in src
+          assert "getAssets().open(\"studio.jpg\")" in src
+          assert 'fx136StudioCard.setVisibility(android.view.View.VISIBLE)' in src
+          assert 'loadingOverlay.animate().alpha(0f).setDuration(650L)' in src
+          assert 'handler.postDelayed(openAccount, 6200)' in splash
+          assert 'handler.postDelayed(openAccount, 3900)' not in splash
+          assert "if(loadingOverlay!=null)loadingOverlay.setVisibility(android.view.View.GONE);" not in src
+          assert (assets/'studio.jpg').stat().st_size>100000
+          assert "document.getElementById('nc-studio-boot')" in src
+          assert 'nc135-cartoon-lobby.css?v=135' in (assets/'index.html').read_text('utf8')
+          print('PASS: 6.5s loading, 6s studio, ready gate, no one-frame HTML boot flash')
+          PY
+      - name: Build Android SDK debug APK for QA only
+        run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleDebug -x :app:prepareExpansionIndex
+      - name: Inspect debug APK signature and assets
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          python3 - <<'PY'
+          import zipfile
+          p='app/build/outputs/apk/debug/app-debug.apk'
+          with zipfile.ZipFile(p) as z:
+            assert z.testzip() is None
+            names=z.namelist()
+            assert 'assets/nc126-unified-lobby.css' in names
+            assert 'assets/nc127-rewarded-dialog.css' in names
+            assert 'assets/nc129-chiodo-settings.css' in names
+            assert 'assets/nc130-unified-gamebar.css' in names
+            assert 'assets/nc130-unified-gamebar.js' in names
+            assert 'assets/nc131-emerald-royale.css' in names
+            assert 'assets/nc132-turn-feedback.js' in names
+            assert 'assets/nc132-turn-feedback.css' in names
+            assert 'assets/nc133-cartoon-menu.css' in names
+            assert 'assets/nc133-cartoon-internal.css' in names
+            assert 'assets/nc135-cartoon-lobby.css' in names
+            assert 'assets/nc135-lobby-music.js' in names
+            assert 'assets/music/alfonso-neri-bass-on-fire.mp3' in names
+            assert b'EMERALD ROYALE' in z.read('assets/chiodo-scene65.js')
+            assert b'NC129_CHIODO_ATTACH_COMMUNICATIONS' in z.read('assets/chiodo-network.js')
+            assert 'assets/nc121-card-motion.js' in names
+            assert 'assets/nc122-ads-ui.js' not in names
+            assert b'ca-app-pub-3210480040948197/2741981193' in b''.join(z.read(n) for n in names if n.startswith('classes') and n.endswith('.dex'))
+            assert b'FxAdsController' not in b''.join(z.read(n) for n in names if n.startswith('classes') and n.endswith('.dex'))
+          print('PASS: FX131 and restored game assets included in Android APK')
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Build clean unsigned release for local original FX-key signing
+        run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleRelease -x :app:prepareExpansionIndex
+      - name: Verify unsigned release contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 - <<'PY'
+          import zipfile,hashlib
+          p='app/build/outputs/apk/release/app-release-unsigned.apk'
+          with zipfile.ZipFile(p) as z:
+            assert z.testzip() is None
+            assert 'assets/nc126-unified-lobby.css' in z.namelist()
+            assert 'assets/nc127-rewarded-dialog.css' in z.namelist()
+            assert 'assets/nc129-chiodo-settings.css' in z.namelist()
+            assert 'assets/nc130-unified-gamebar.css' in z.namelist()
+            assert 'assets/nc130-unified-gamebar.js' in z.namelist()
+            assert 'assets/nc131-emerald-royale.css' in z.namelist()
+            assert 'assets/nc132-turn-feedback.js' in z.namelist()
+            assert 'assets/nc132-turn-feedback.css' in z.namelist()
+            assert 'assets/nc133-cartoon-menu.css' in z.namelist()
+            assert 'assets/nc133-cartoon-internal.css' in z.namelist()
+            assert 'assets/nc135-cartoon-lobby.css' in z.namelist()
+            assert 'assets/nc135-lobby-music.js' in z.namelist()
+            assert 'assets/music/alfonso-neri-bass-on-fire.mp3' in z.namelist()
+            assert b'EMERALD ROYALE' in z.read('assets/chiodo-scene65.js')
+            assert 'assets/nc121-card-motion.js' in z.namelist()
+            assert 'assets/nc122-ads-ui.js' not in z.namelist()
+            assert b'FxAdsController' not in b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+            print('Release unsigned SHA256:',hashlib.sha256(open(p,'rb').read()).hexdigest())
+          PY
+      - name: Upload clean unsigned release for local FX signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPOLI_FX136_9_14_8_UNSIGNED_RELEASE
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save installable QA APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPOLI_FX136_9_14_8_DEBUG_TEST_ONLY
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
