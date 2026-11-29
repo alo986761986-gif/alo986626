@@ -17,14 +17,15 @@
       btn.addEventListener('click',()=>{
         const m=music();if(!m)return;
         userInteracted=true;
-        m.toggle();
+        if(m.isEnabled?.()&& !m.isPlaying?.())m.enable?.();
+        else m.toggle();
         update();
       });
       intro.appendChild(btn);
     }
     const m=music(),enabled=m?.isEnabled?.()!==false,playing=m?.isPlaying?.()===true;
     btn.setAttribute('aria-pressed',enabled?'true':'false');
-    btn.textContent=enabled?(playing?'♫ Musica attiva · ON':'♫ Attiva musica · ON'):'♫ Musica · OFF';
+    btn.textContent=enabled?(playing?'♫ Musica attiva · ON':'♫ Riproduci musica'):'♫ Musica · OFF';
     btn.title=enabled?'Disattiva musica di sottofondo':'Attiva musica di sottofondo';
     // The existing WebView music controller handles player playback and pause.
   }
