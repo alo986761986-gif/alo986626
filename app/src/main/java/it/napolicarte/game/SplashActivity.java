@@ -41,7 +41,7 @@ public final class SplashActivity extends Activity {
         screen.addView(center, centerParams);
 
         ImageView brand = new ImageView(this);
-        brand.setContentDescription("Bootanimation GAMES STUDIOS");
+        brand.setContentDescription("Carte napoletane - apertura");
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int widthDp = Math.max(220, Math.min(340,
             (int)(getResources().getDisplayMetrics().widthPixels /
