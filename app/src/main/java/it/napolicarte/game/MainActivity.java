@@ -34,6 +34,37 @@ public final class MainActivity extends Activity {
     private android.widget.ProgressBar pageProgress;
     private android.widget.TextView pageProgressLabel;
     private android.widget.FrameLayout loadingOverlay;
+    // FX136: native two-stage startup; real progress 6.5s, studio art 6s.
+    // Do not reveal any WebView or legacy HTML boot while a stage is active.
+    private static final long FX136_LOADING_MS=6500L;
+    private static final long FX136_STUDIO_MS=6000L;
+    private final android.os.Handler fx136Handler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private long fx136StartedAt=0L;
+    private boolean fx136PageReady=false, fx136StudioVisible=false, fx136Revealed=false;
+    private android.widget.LinearLayout fx136LoaderCard, fx136StudioCard;
+    private Runnable fx136NextStage;
+    private final Runnable fx136CheckReveal=this::fx136TryReveal;
+
+    private void fx136TryReveal(){
+        if(fx136Revealed||!fx136StudioVisible||!fx136PageReady||web==null||loadingOverlay==null)return;
+        long minEnd=fx136StartedAt+FX136_LOADING_MS+FX136_STUDIO_MS;
+        long remaining=minEnd-android.os.SystemClock.uptimeMillis();
+        if(remaining>0){
+            fx136Handler.removeCallbacks(fx136CheckReveal);
+            fx136Handler.postDelayed(fx136CheckReveal,remaining);
+            return;
+        }
+        fx136Revealed=true;
+        // Reveal beneath an opaque native frame, then fade only that frame.
+        web.setAlpha(1f);
+        loadingOverlay.animate().alpha(0f).setDuration(650L).withEndAction(()->{
+            if(loadingOverlay!=null){
+                loadingOverlay.setVisibility(android.view.View.GONE);
+                loadingOverlay.setClickable(false);
+                loadingOverlay.setAlpha(1f);
+            }
+        }).start();
+    }
     private PlayBillingBridge playBilling;
     private ValueCallback<Uri[]> pendingFiles;
     private Uri cameraUri;
@@ -645,15 +676,11 @@ public final class MainActivity extends Activity {
                     // The integrity-pinned web asset retains its legacy overlay for older builds.
                     // Do not expose the old web-only studio overlay for even one frame.
                     view.evaluateJavascript("(function(){var e=document.getElementById('nc-studio-boot');if(e)e.remove()})()",ignored->{
-                        if(view==web){
-                            view.setAlpha(1f);
-                            if(loadingOverlay!=null)loadingOverlay.setVisibility(android.view.View.GONE);
+                        if(view==web&&!isFinishing()&&!isDestroyed()){
+                            fx136PageReady=true;
+                            fx136TryReveal();
                         }
                     });
-                    view.postDelayed(()->{
-                        if(view==web&&view.getAlpha()<1f)view.setAlpha(1f);
-                        if(loadingOverlay!=null)loadingOverlay.setVisibility(android.view.View.GONE);
-                    },1500);
                     deliverPushDestination();
                     view.postDelayed(()->deliverPushDestination(),900);
                 }
@@ -738,7 +765,8 @@ public final class MainActivity extends Activity {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.MATCH_PARENT);
         safeRoot.addView(loadingOverlay,overlayParams);
 
-        android.widget.LinearLayout loaderCard=new android.widget.LinearLayout(this);
+        fx136LoaderCard=new android.widget.LinearLayout(this);
+        android.widget.LinearLayout loaderCard=fx136LoaderCard;
         loaderCard.setOrientation(android.widget.LinearLayout.VERTICAL);
         loaderCard.setGravity(android.view.Gravity.CENTER);
         loaderCard.setPadding(6*unit,5*unit,6*unit,5*unit);
@@ -803,6 +831,55 @@ public final class MainActivity extends Activity {
         pageProgressLabel.setTextSize(13);
         pageProgressLabel.setTextColor(0xffffffff);
         loaderCard.addView(pageProgressLabel,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        // FX136: separate native studio image. The legacy HTML splash is removed
+        // before the WebView becomes visible; it can no longer flash for one frame.
+        fx136StudioCard=new android.widget.LinearLayout(this);
+        fx136StudioCard.setOrientation(android.widget.LinearLayout.VERTICAL);
+        fx136StudioCard.setGravity(android.view.Gravity.CENTER);
+        fx136StudioCard.setPadding(4*unit,5*unit,4*unit,5*unit);
+        android.graphics.drawable.GradientDrawable secondFrame=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff104b6f,0xff062c3f});
+        secondFrame.setCornerRadius(6*unit);
+        secondFrame.setStroke((int)(3*density+0.5f),0xffffd68d);
+        fx136StudioCard.setBackground(secondFrame);
+        fx136StudioCard.setVisibility(android.view.View.GONE);
+        fx136StudioCard.setElevation(3*unit);
+        loadingOverlay.addView(fx136StudioCard,new android.widget.FrameLayout.LayoutParams(
+            cardWidth,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,android.view.Gravity.CENTER));
+        android.widget.ImageView introImage=new android.widget.ImageView(this);
+        introImage.setContentDescription("GAMES STUDIOS - immagine introduttiva");
+        introImage.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        try(java.io.InputStream in=getAssets().open("studio.jpg")){
+            android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(in);
+            if(image!=null)introImage.setImageBitmap(image);
+        }catch(Exception ex){android.util.Log.w("NapoliCarteStartup","Studio startup image unavailable",ex);}
+        fx136StudioCard.addView(introImage,new android.widget.LinearLayout.LayoutParams(-1,(int)(220*density+0.5f)));
+        android.widget.TextView studioCaption=new android.widget.TextView(this);
+        studioCaption.setText("GAMES STUDIOS");
+        studioCaption.setGravity(android.view.Gravity.CENTER);
+        studioCaption.setTextSize(20);
+        studioCaption.setTypeface(null,android.graphics.Typeface.BOLD);
+        studioCaption.setTextColor(0xffffe5a0);
+        studioCaption.setPadding(0,unit,0,unit);
+        fx136StudioCard.addView(studioCaption,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        android.widget.TextView studioSubtitle=new android.widget.TextView(this);
+        studioSubtitle.setText("NAPOLI CARTE 3D  •  Benvenuto al tavolo");
+        studioSubtitle.setGravity(android.view.Gravity.CENTER);
+        studioSubtitle.setTextSize(12);
+        studioSubtitle.setTextColor(0xffe4f5f2);
+        fx136StudioCard.addView(studioSubtitle,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        fx136StartedAt=android.os.SystemClock.uptimeMillis();
+        fx136NextStage=()->{
+            if(isFinishing()||isDestroyed()||loadingOverlay==null||fx136Revealed)return;
+            fx136LoaderCard.setVisibility(android.view.View.GONE);
+            fx136StudioCard.setAlpha(0f);
+            fx136StudioCard.setVisibility(android.view.View.VISIBLE);
+            fx136StudioCard.animate().alpha(1f).setDuration(650L).start();
+            fx136StudioVisible=true;
+            fx136TryReveal();
+        };
+        fx136Handler.postDelayed(fx136NextStage,FX136_LOADING_MS);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(safeRoot,(view,insets)->{
             androidx.core.graphics.Insets bars=insets.getInsets(
                 androidx.core.view.WindowInsetsCompat.Type.systemBars()|
@@ -870,6 +947,7 @@ public final class MainActivity extends Activity {
     @Override public void onPause(){rewardForeground=false;rewardHandler.removeCallbacks(rewardPoll);if(web!=null){web.evaluateJavascript("window.NC74_MUSIC?.systemPause?.();window.NC_CHIODO_DISABLE_VOICE&&NC_CHIODO_DISABLE_VOICE();window.NC23_DISABLE_VOICE&&NC23_DISABLE_VOICE()",null);web.onPause();}super.onPause();}
     @Override public void onResume(){super.onResume();if(web!=null){web.onResume();web.evaluateJavascript("window.NC74_MUSIC?.systemResume?.()",null);}rewardForeground=true;rewardHandler.removeCallbacks(rewardPoll);rewardHandler.post(rewardPoll);if(playBilling!=null)playBilling.resume();syncPushToken(this,null);deliverPushDestination();}
     @Override protected void onDestroy(){
+        fx136Handler.removeCallbacksAndMessages(null);
         if(Build.VERSION.SDK_INT>=33&&modernBackCallback!=null){Back33.unregister(this,modernBackCallback);modernBackCallback=null;}
         rewardForeground=false;rewardHandler.removeCallbacksAndMessages(null);
         chiodoExecutor.shutdownNow();

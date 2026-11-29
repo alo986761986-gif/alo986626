@@ -153,9 +153,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 135',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.7'",s,count=1)
-if not ('versionCode 135' in s and "versionName '9.14.7'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 136',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.8'",s,count=1)
+if not ('versionCode 136' in s and "versionName '9.14.8'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -215,4 +215,4 @@ assert not (assets/'nc122-ads-ui.js').exists()
 assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
 assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.7(135) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.8(136) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
