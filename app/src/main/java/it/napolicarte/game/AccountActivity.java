@@ -23,31 +23,245 @@ public final class AccountActivity extends Activity {
  private boolean googleBusy=false;
  private androidx.credentials.CredentialManager credentialManager;
  @Override public void onCreate(Bundle b){super.onCreate(b);try{auth=FirebaseAuth.getInstance();}catch(Exception e){auth=null;}render();}
- private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s==null?"":s);t.setTextSize(size);t.setTextColor(size>=22?GOLD:0xfff3e5c8);t.setPadding(0,dp(6),0,dp(8));panel.addView(t);return t;}
- private EditText field(String hint,int type){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setInputType(type);e.setTextColor(0xff123a31);e.setHintTextColor(0xff657e72);e.setTextSize(16);e.setPadding(dp(17),dp(10),dp(17),dp(10));android.graphics.drawable.GradientDrawable d=bg(0xfffff8e9,0xfff2e5ca,17);d.setStroke(dp(2),0xffbc9a5b);e.setBackground(d);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(54));lp.bottomMargin=dp(11);panel.addView(e,lp);return e;}
- private void button(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextSize(15);b.setTypeface(null,android.graphics.Typeface.BOLD);b.setTextColor(INK);b.setBackground(bg(0xffffe49a,0xffe9a64b,18));b.setElevation(dp(4));b.setOnClickListener(v->{if(!busy)r.run();});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(54));lp.topMargin=dp(10);panel.addView(b,lp);}
+
+ // FX134 Cartoon Royale: native login & signed-in account screens.
+ // UI only. Keep Firebase, Google Credential Manager, privacy links and all callbacks unchanged.
+ private static final int BG_DARK=0xff062c2a, BG_MID=0xff09543d, GOLD_LIGHT=0xffffe7ad, GOLD_EDGE=0xffdfb66a;
+ private static final int PAPER=0xfffff3d9, SOFT=0xffd5ebdc, DEEP=0xff123c31;
+
+ private android.graphics.drawable.GradientDrawable shape(int top,int bottom,int radius,int stroke){
+   android.graphics.drawable.GradientDrawable d=bg(top,bottom,radius);
+   if(stroke!=0)d.setStroke(dp(2),stroke);
+   return d;
+ }
+ private void gap(LinearLayout container,int height){
+   android.view.View v=new android.view.View(this);
+   container.addView(v,new LinearLayout.LayoutParams(1,dp(height)));
+ }
+ private TextView text(String value,int sp,boolean title,boolean center){
+   TextView t=new TextView(this);
+   t.setText(value==null?"":value);
+   t.setTextColor(title?GOLD_LIGHT:PAPER);
+   t.setTextSize(sp);
+   t.setGravity(center?android.view.Gravity.CENTER:android.view.Gravity.START);
+   if(title)t.setTypeface(android.graphics.Typeface.create("serif",android.graphics.Typeface.BOLD));
+   t.setIncludeFontPadding(false);
+   t.setLineSpacing(dp(2),1f);
+   return t;
+ }
+ private void sectionTitle(String name,String subtitle){
+   TextView t=text(name,22,true,false);
+   panel.addView(t,new LinearLayout.LayoutParams(-1,-2));
+   if(subtitle!=null&&!subtitle.isEmpty()){
+     TextView sub=text(subtitle,13,false,false);
+     sub.setTextColor(SOFT);
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(5);
+     panel.addView(sub,lp);
+   }
+   gap(panel,17);
+ }
+ private EditText field(String hint,int type){
+   EditText e=new EditText(this);
+   e.setHint(hint);e.setSingleLine(true);e.setInputType(type);
+   e.setTextColor(DEEP);e.setHintTextColor(0xff627468);
+   e.setTextSize(16);e.setPadding(dp(16),dp(8),dp(16),dp(8));
+   e.setBackground(shape(0xfffff9ec,0xfff0e1c5,15,GOLD_EDGE));
+   e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_AUTO);
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));
+   lp.bottomMargin=dp(11);panel.addView(e,lp);
+   return e;
+ }
+ private TextView action(String text,Runnable run,int style){
+   TextView b=text(text,style==3?12:15,false,true);
+   b.setTextColor(style==0?DEEP:PAPER);
+   b.setTypeface(null,android.graphics.Typeface.BOLD);
+   b.setGravity(android.view.Gravity.CENTER);
+   b.setMinHeight(dp(style==3?46:51));
+   b.setPadding(dp(style==3?7:10),dp(7),dp(style==3?7:10),dp(7));
+   int top=style==0?0xffffe6a9:style==1?0xff217f60:style==2?0xff174c3d:0xff0c513e;
+   int bottom=style==0?0xffe3a348:style==1?0xff07563e:style==2?0xff073c31:0xff073e33;
+   android.graphics.drawable.GradientDrawable back=shape(top,bottom,13,style==0?0xffffffd1:GOLD_EDGE);
+   b.setBackground(new android.graphics.drawable.RippleDrawable(
+     android.content.res.ColorStateList.valueOf(0x66ffffff),back,null));
+   b.setElevation(dp(2));b.setClickable(true);b.setFocusable(true);
+   b.setContentDescription(text);
+   b.setOnClickListener(v->{if(!busy)run.run();});
+   return b;
+ }
+ private void fullAction(String text,Runnable run,int kind){
+   TextView b=action(text,run,kind);
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+   lp.topMargin=dp(9);panel.addView(b,lp);
+ }
+ private void actionPair(String left,Runnable onLeft,String right,Runnable onRight){
+   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+   TextView a=action(left,onLeft,1),b=action(right,onRight,1);
+   LinearLayout.LayoutParams pa=new LinearLayout.LayoutParams(0,dp(55),1f);
+   pa.rightMargin=dp(5);row.addView(a,pa);
+   LinearLayout.LayoutParams pb=new LinearLayout.LayoutParams(0,dp(55),1.3f);
+   pb.leftMargin=dp(5);row.addView(b,pb);
+   LinearLayout.LayoutParams wrap=new LinearLayout.LayoutParams(-1,-2);
+   wrap.topMargin=dp(9);panel.addView(row,wrap);
+ }
+ private void legalLinks(){
+   gap(panel,17);
+   TextView line=text("PRIVACY E DATI",11,true,true);
+   line.setLetterSpacing(.13f);panel.addView(line,new LinearLayout.LayoutParams(-1,-2));
+   gap(panel,8);
+   LinearLayout row=new LinearLayout(this);
+   row.setOrientation(LinearLayout.HORIZONTAL);
+   TextView privacy=action("Informativa privacy",()->PrivacyLinks.privacyPolicy(this),3);
+   TextView deletion=action("Elimina account e dati",()->PrivacyLinks.accountDeletion(this),3);
+   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);
+   p.rightMargin=dp(4);row.addView(privacy,p);
+   LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1.15f);
+   q.leftMargin=dp(4);row.addView(deletion,q);
+   panel.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   TextView note=text("Il link di eliminazione apre la procedura di richiesta all’assistenza: non elimina automaticamente i dati.",11,false,true);
+   note.setTextColor(0xffc9dfd1);
+   LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+   noteLp.topMargin=dp(11);panel.addView(note,noteLp);
+ }
  private void enter(){startActivity(new Intent(this,MainActivity.class));finish();}
  private boolean ready(){if(auth==null){status.setText("Firebase non configurato.");return false;}return true;}
  private GoogleSignInClient client(){if(google==null){google=GoogleSignIn.getClient(this,new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestIdToken(getString(R.string.default_web_client_id)).build());}return google;}
- private void render(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-  androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
-  scroll.setClipToPadding(false);
-  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)->{
-    androidx.core.graphics.Insets safe=insets.getInsets(
-      androidx.core.view.WindowInsetsCompat.Type.systemBars()|
-      androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-    androidx.core.graphics.Insets keyboard=insets.getInsets(
-      androidx.core.view.WindowInsetsCompat.Type.ime());
-    view.setPadding(safe.left,safe.top,safe.right,Math.max(safe.bottom,keyboard.bottom));
-    return insets;
-  });
-  scroll.setBackground(bg(0xff082b35,0xff063f35,0));panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(22),dp(23),dp(22),dp(28));panel.setBackground(bg(0xff164b42,0xff102d32,27));LinearLayout outer=new LinearLayout(this);outer.setGravity(android.view.Gravity.CENTER_HORIZONTAL);outer.setOrientation(1);outer.setPadding(dp(16),dp(22),dp(16),dp(28));scroll.addView(outer,new ScrollView.LayoutParams(-1,-2));TextView hero=new TextView(this);hero.setText("🃏");hero.setTextSize(56);hero.setGravity(android.view.Gravity.CENTER);hero.setBackground(bg(0xff1d8364,0xff0a4d52,30));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(112),dp(112));iconLp.bottomMargin=dp(12);outer.addView(hero,iconLp);TextView title=new TextView(this);title.setText("NAPOLI CARTE 3D");title.setTextSize(27);title.setTypeface(null,android.graphics.Typeface.BOLD);title.setTextColor(GOLD);title.setGravity(android.view.Gravity.CENTER);outer.addView(title);TextView subtitle=new TextView(this);subtitle.setText(register?"✨ Crea il tuo giocatore":"🎴 Il tavolo di tutti ti aspetta");subtitle.setTextSize(15);subtitle.setTextColor(0xffdeebda);subtitle.setGravity(android.view.Gravity.CENTER);subtitle.setPadding(0,dp(4),0,dp(19));outer.addView(subtitle);outer.addView(panel,new LinearLayout.LayoutParams(-1,-2));setContentView(scroll);status=label(auth==null?"Servizio account non disponibile.":"",15);
- button("Informativa privacy",()->PrivacyLinks.privacyPolicy(this));
- button("Eliminazione account e dati",()->PrivacyLinks.accountDeletion(this));
- label("La pagina di eliminazione spiega come inviare una richiesta all’assistenza. Aprire il link non elimina automaticamente account o dati.",13);
- FirebaseUser u=auth==null?null:auth.getCurrentUser();
- if(u!=null){label("Account personale",22);label(u.getDisplayName()==null?"Giocatore":u.getDisplayName(),18);label(u.getEmail(),16);button("Entra nel gioco",this::enter);if(!u.isEmailVerified())button("Invia email di verifica",()->u.sendEmailVerification().addOnCompleteListener(t->status.setText(t.isSuccessful()?"Email inviata.":"Invio non riuscito.")));button("Disconnetti",()->{busy=true;status.setText("Disconnessione in corso…");PushDeviceManager.unlinkOnLogout(()->{auth.signOut();try{client().signOut();}catch(Exception e){}busy=false;render();});});return;}
- label(register?"✨ Registrazione":"🎮 Accedi e gioca",22);if(register)name=field("Nome giocatore",1);email=field("Email",33);password=field("Password",129);if(register)confirm=field("Conferma password",129);CheckBox check=new CheckBox(this);check.setText("Mostra password");check.setTextColor(0xfff3dfb8);panel.addView(check);check.setOnCheckedChangeListener((v,on)->{password.setTransformationMethod(on?null:PasswordTransformationMethod.getInstance());password.setSelection(password.length());if(register){confirm.setTransformationMethod(on?null:PasswordTransformationMethod.getInstance());confirm.setSelection(confirm.length());}check.setText(on?"Nascondi password":"Mostra password");});button(register?"Crea account":"Accedi",this::submit);button(register?"Ho già un account":"Registrati",()->{register=!register;render();});if(!register)button("Password dimenticata",()->{if(!ready())return;String e=email.getText().toString().trim();if(e.isEmpty()){status.setText("Inserisci email.");return;}auth.sendPasswordResetEmail(e).addOnCompleteListener(t->status.setText(t.isSuccessful()?"Controlla la tua email.":"Richiesta non riuscita."));});button("Continua con Google",this::googleAccess);button("Gioca come ospite",this::enter);}
+ private void statusBox(){
+   status=text(auth==null?"Servizio account non disponibile.":"",13,false,true);
+   status.setTextColor(0xffffecae);
+   status.setPadding(dp(8),dp(5),dp(8),dp(7));
+   status.setVisibility(auth==null?android.view.View.VISIBLE:android.view.View.GONE);
+   status.addTextChangedListener(new android.text.TextWatcher(){
+     public void beforeTextChanged(CharSequence t,int start,int count,int after){}
+     public void onTextChanged(CharSequence t,int start,int before,int count){
+       status.setVisibility(t!=null&&t.length()>0?android.view.View.VISIBLE:android.view.View.GONE);
+     }
+     public void afterTextChanged(android.text.Editable t){}
+   });
+   panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void accountCard(FirebaseUser user){
+   LinearLayout card=new LinearLayout(this);
+   card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+   card.setOrientation(LinearLayout.HORIZONTAL);
+   card.setPadding(dp(12),dp(12),dp(12),dp(12));
+   card.setBackground(shape(0xff227e60,0xff064632,16,GOLD_EDGE));
+   TextView icon=text("♛",28,true,true);
+   icon.setGravity(android.view.Gravity.CENTER);
+   icon.setBackground(shape(0xffffe5a2,0xffca963f,14,0xffffedbc));
+   icon.setTextColor(0xff12432f);
+   LinearLayout.LayoutParams pic=new LinearLayout.LayoutParams(dp(57),dp(57));
+   pic.rightMargin=dp(12);card.addView(icon,pic);
+   LinearLayout nameAndEmail=new LinearLayout(this);
+   nameAndEmail.setOrientation(LinearLayout.VERTICAL);
+   String display=user.getDisplayName();
+   if(display==null||display.trim().isEmpty())display="Giocatore";
+   TextView nameLabel=text(display,19,true,false);
+   nameLabel.setMaxLines(2);nameLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   nameAndEmail.addView(nameLabel);
+   String mail=user.getEmail();
+   TextView mailLabel=text(mail==null?"Account Google":mail,13,false,false);
+   mailLabel.setTextColor(SOFT);
+   mailLabel.setMaxLines(2);mailLabel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+   LinearLayout.LayoutParams emailLp=new LinearLayout.LayoutParams(-1,-2);
+   emailLp.topMargin=dp(5);nameAndEmail.addView(mailLabel,emailLp);
+   card.addView(nameAndEmail,new LinearLayout.LayoutParams(0,-2,1f));
+   panel.addView(card,new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void render(){
+   ScrollView scroll=new ScrollView(this);
+   scroll.setFillViewport(true);scroll.setClipToPadding(false);
+   androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+   getWindow().setStatusBarColor(BG_DARK);
+   getWindow().setNavigationBarColor(BG_DARK);
+   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)->{
+     androidx.core.graphics.Insets safe=insets.getInsets(
+       androidx.core.view.WindowInsetsCompat.Type.systemBars()|
+       androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+     androidx.core.graphics.Insets keyboard=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+     view.setPadding(safe.left,safe.top,safe.right,Math.max(safe.bottom,keyboard.bottom));
+     return insets;
+   });
+   scroll.setBackground(shape(0xff042b29,0xff075240,0,0));
+   LinearLayout outer=new LinearLayout(this);
+   outer.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+   outer.setOrientation(LinearLayout.VERTICAL);
+   outer.setPadding(dp(13),dp(14),dp(13),dp(22));
+   scroll.addView(outer,new ScrollView.LayoutParams(-1,-2));
+   int wDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+   int cardWidth=dp(Math.min(440,Math.max(275,wDp-26)));
+   // Gold-edged miniature cartoon playing-card emblem.
+   TextView icon=text("🃏",37,true,true);
+   icon.setGravity(android.view.Gravity.CENTER);
+   icon.setBackground(shape(0xff268565,0xff09604c,20,GOLD_EDGE));
+   icon.setElevation(dp(5));
+   LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(dp(78),dp(78));
+   badge.bottomMargin=dp(9);outer.addView(icon,badge);
+   TextView title=text("NAPOLI CARTE 3D",27,true,true);
+   title.setLetterSpacing(.025f);
+   outer.addView(title,new LinearLayout.LayoutParams(-1,-2));
+   TextView sub=text("♠  Il tavolo di tutti ti aspetta  ♥",13,false,true);
+   sub.setTextColor(0xffd1ecdf);
+   LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
+   subLp.topMargin=dp(7);subLp.bottomMargin=dp(14);outer.addView(sub,subLp);
+   panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+   panel.setPadding(dp(16),dp(18),dp(16),dp(18));
+   panel.setBackground(shape(0xff167a58,0xff043c32,22,GOLD_EDGE));
+   panel.setElevation(dp(5));
+   outer.addView(panel,new LinearLayout.LayoutParams(Math.min(cardWidth,dp(wDp-26)),-2));
+   setContentView(scroll);
+   FirebaseUser user=auth==null?null:auth.getCurrentUser();
+   sectionTitle(user!=null?"Bentornato al tavolo":register?"Crea il tuo giocatore":"Accedi e gioca",
+     user!=null?"Il tuo profilo è pronto per la prossima partita.":register?"Un nickname e pochi dati per iniziare.":"Accedi o entra come ospite.");
+   statusBox();
+   if(user!=null){
+     accountCard(user);
+     gap(panel,11);
+     fullAction("▶  Entra nel gioco",this::enter,0);
+     if(!user.isEmailVerified())fullAction("✉  Invia email di verifica",()->user.sendEmailVerification().addOnCompleteListener(t->status.setText(t.isSuccessful()?"Email inviata.":"Invio non riuscito.")),1);
+     fullAction("Disconnetti",()->{busy=true;status.setText("Disconnessione in corso…");PushDeviceManager.unlinkOnLogout(()->{auth.signOut();try{client().signOut();}catch(Exception e){}busy=false;render();});},2);
+     legalLinks();
+   }else{
+     if(register)name=field("Nome giocatore",1);
+     email=field("Email",33);password=field("Password",129);
+     if(register)confirm=field("Conferma password",129);
+     CheckBox check=new CheckBox(this);
+     check.setText("Mostra password");check.setTextColor(PAPER);
+     check.setTextSize(13);check.setPadding(0,0,0,0);
+     check.setButtonTintList(android.content.res.ColorStateList.valueOf(GOLD_EDGE));
+     panel.addView(check,new LinearLayout.LayoutParams(-1,dp(42)));
+     check.setOnCheckedChangeListener((v,on)->{
+       password.setTransformationMethod(on?null:PasswordTransformationMethod.getInstance());
+       password.setSelection(password.length());
+       if(register&&confirm!=null){
+         confirm.setTransformationMethod(on?null:PasswordTransformationMethod.getInstance());
+         confirm.setSelection(confirm.length());
+       }
+       check.setText(on?"Nascondi password":"Mostra password");
+     });
+     fullAction(register?"Crea account":"Accedi",this::submit,0);
+     if(register){
+       fullAction("Ho già un account",()->{register=false;render();},1);
+     }else{
+       actionPair("Registrati",()->{register=true;render();},
+         "Password dimenticata",()->{
+           if(!ready())return;
+           String e=email.getText().toString().trim();
+           if(e.isEmpty()){status.setText("Inserisci email.");return;}
+           auth.sendPasswordResetEmail(e).addOnCompleteListener(t->
+             status.setText(t.isSuccessful()?"Controlla la tua email.":"Richiesta non riuscita."));
+         });
+     }
+     gap(panel,8);
+     fullAction("Continua con Google",this::googleAccess,1);
+     fullAction("Gioca come ospite",this::enter,2);
+     legalLinks();
+   }
+   TextView footer=text("GAMES STUDIOS  ·  NAPOLI CARTE 3D",10,false,true);
+   footer.setTextColor(0xffbbcfbf);
+   footer.setLetterSpacing(.08f);
+   LinearLayout.LayoutParams footLp=new LinearLayout.LayoutParams(-1,-2);
+   footLp.topMargin=dp(16);outer.addView(footer,footLp);
+ }
  private void googleAccess(){
   if(!ready()||googleBusy)return;
   final String serverId;
