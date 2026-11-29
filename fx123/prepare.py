@@ -102,6 +102,22 @@ for name in ('nc132-turn-feedback.js','nc132-turn-feedback.css'):
 turn132=SourceFileLoader('fx132_turn_patch',str(ST/'fx132-turn-patch.py')).load_module()
 turn132.patch(assets)
 assert "nc132-turn-feedback.js?v=132" in (assets/'index.html').read_text('utf-8')
+# FX133: add post-render decorative CSS only; never change settings handlers.
+styles=('nc133-cartoon-menu.css','nc133-cartoon-internal.css')
+for name in styles:
+    path=ST/name
+    if not path.is_file() or path.stat().st_size<3500:
+        raise RuntimeError('Missing FX133 visual stylesheet: '+name)
+    shutil.copy2(path,assets/name)
+html_file=assets/'index.html'
+html=html_file.read_text('utf-8')
+if html.count('</body>')!=1:raise RuntimeError('FX133 entrypoint changed')
+new_tags=''.join('<link rel="stylesheet" href="'+name+'?v=133">' for name in styles)
+if any(name in html for name in styles):raise RuntimeError('FX133 stylesheet already included')
+html=html.replace('</body>',new_tags+'</body>',1)
+html_file.write_text(html,'utf-8')
+assert 'nc76-overlay' in html and 'nc79-overlay' in html
+
 # Restore Firebase Android FX OAuth settings.
 firebase=json.loads((ST/'google-services.json').read_text('utf-8'))
 fx=[c for c in firebase['client'] if c['client_info']['android_client_info']['package_name']=='it.napolicarte.fix1']
@@ -115,9 +131,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 132',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.4'",s,count=1)
-if not ('versionCode 132' in s and "versionName '9.14.4'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 133',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.14.5'",s,count=1)
+if not ('versionCode 133' in s and "versionName '9.14.5'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -177,4 +193,4 @@ assert not (assets/'nc122-ads-ui.js').exists()
 assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
 assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.4(132) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.14.5(133) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
