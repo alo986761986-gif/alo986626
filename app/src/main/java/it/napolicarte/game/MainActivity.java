@@ -848,7 +848,7 @@ public final class MainActivity extends Activity {
         loadingOverlay.addView(fx136StudioCard,new android.widget.FrameLayout.LayoutParams(
             cardWidth,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,android.view.Gravity.CENTER));
         android.widget.ImageView introImage=new android.widget.ImageView(this);
-        introImage.setContentDescription("GAMES STUDIOS - immagine introduttiva");
+        introImage.setContentDescription("Carte napoletane - schermata di avvio");
         introImage.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         try(java.io.InputStream in=getAssets().open("studio.jpg")){
             android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(in);
@@ -856,7 +856,7 @@ public final class MainActivity extends Activity {
         }catch(Exception ex){android.util.Log.w("NapoliCarteStartup","Studio startup image unavailable",ex);}
         fx136StudioCard.addView(introImage,new android.widget.LinearLayout.LayoutParams(-1,(int)(220*density+0.5f)));
         android.widget.TextView studioCaption=new android.widget.TextView(this);
-        studioCaption.setText("GAMES STUDIOS");
+        studioCaption.setText("NAPOLI CARTE 3D");
         studioCaption.setGravity(android.view.Gravity.CENTER);
         studioCaption.setTextSize(20);
         studioCaption.setTypeface(null,android.graphics.Typeface.BOLD);
