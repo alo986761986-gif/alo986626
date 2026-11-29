@@ -1,8 +1,8 @@
-name: FX135 Cartoon Lobby Music Android QA
+name: FX136 Extended Startup Android QA
 on:
   push:
     branches:
-      - feature/napoli-fx135-cartoon-lobby-music
+      - feature/napoli-fx136-long-startup-sequence
     paths:
       - 'fx123/nc126-unified-lobby.css'
       - 'fx123/nc127-rewarded-dialog.css'
@@ -14,7 +14,10 @@ on:
       - 'fx123/fx132-turn-patch.py'
       - 'fx123/nc132-turn-feedback.js'
       - 'fx123/nc132-turn-feedback.css'
+      - '.github/workflows/fx136-startup-qa.yml'
       - '.github/workflows/fx135-cartoon-lobby-music-qa.yml'
+      - 'app/src/main/java/it/napolicarte/game/MainActivity.java'
+      - 'app/src/main/java/it/napolicarte/game/SplashActivity.java'
       - 'fx123/nc135-cartoon-lobby.css'
       - 'fx123/nc135-lobby-music.js'
       - 'server/restore_bass_audio.sh'
@@ -70,8 +73,8 @@ jobs:
           assert 'Nessun video premiato disponibile ora' in java
           assert 'NC_AD_VERIFIED' in Path('app/src/main/assets/wallet.js').read_text('utf-8')
           assert 'ca-app-pub-3210480040948197/2741981193' in java
-          assert "versionCode 135" in gradle and "versionName '9.14.7'" in gradle
-          print('PASS: source, version 9.14.7 (135), FX125 assets, real rewarded ad ID')
+          assert "versionCode 136" in gradle and "versionName '9.14.8'" in gradle
+          print('PASS: source, version 9.14.8 (136), FX125 assets, real rewarded ad ID')
           PY
       - name: Regression tests Chiodo CPU and online settings
         run: |
@@ -178,8 +181,8 @@ jobs:
             assert marker in src, marker
           assert src.index('legalLinks();')>src.index('accountCard(user)')
           assert src.index('fullAction("Gioca come ospite"')<src.rindex('legalLinks();')
-          assert "versionCode 135" in Path('app/build.gradle').read_text('utf-8')
-          assert "versionName '9.14.7'" in Path('app/build.gradle').read_text('utf-8')
+          assert "versionCode 136" in Path('app/build.gradle').read_text('utf-8')
+          assert "versionName '9.14.8'" in Path('app/build.gradle').read_text('utf-8')
           print('PASS: both native account screens preserve all authentication functions')
           PY
       - name: Validate restored audio and FX135 lobby
@@ -201,6 +204,28 @@ jobs:
           assert 'nc74_music_enabled' in (a/'welcome74.js').read_text('utf8')
           assert '#root .intro' in (a/'nc135-cartoon-lobby.css').read_text('utf8')
           print('PASS: original soundtrack restored, game pause, preference, hero and control')
+          PY
+      - name: Verify startup sequence durations and no boot flicker
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src/main/java/it/napolicarte/game/MainActivity.java').read_text('utf8')
+          splash=Path('app/src/main/java/it/napolicarte/game/SplashActivity.java').read_text('utf8')
+          assets=Path('app/src/main/assets')
+          assert 'FX136_LOADING_MS=6500L' in src
+          assert 'FX136_STUDIO_MS=6000L' in src
+          assert 'fx136TryReveal' in src and 'fx136PageReady=true' in src
+          assert 'fx136StartedAt+FX136_LOADING_MS+FX136_STUDIO_MS' in src
+          assert "getAssets().open(\"studio.jpg\")" in src
+          assert 'fx136StudioCard.setVisibility(android.view.View.VISIBLE)' in src
+          assert 'loadingOverlay.animate().alpha(0f).setDuration(650L)' in src
+          assert 'handler.postDelayed(openAccount, 6200)' in splash
+          assert 'handler.postDelayed(openAccount, 3900)' not in splash
+          assert "if(loadingOverlay!=null)loadingOverlay.setVisibility(android.view.View.GONE);" not in src
+          assert (assets/'studio.jpg').stat().st_size>100000
+          assert "document.getElementById('nc-studio-boot')" in src
+          assert 'nc135-cartoon-lobby.css?v=135' in (assets/'index.html').read_text('utf8')
+          print('PASS: 6.5s loading, 6s studio, ready gate, no one-frame HTML boot flash')
           PY
       - name: Build Android SDK debug APK for QA only
         run: gradle --no-daemon --console=plain --max-workers=2 :app:assembleDebug -x :app:prepareExpansionIndex
@@ -271,14 +296,14 @@ jobs:
       - name: Upload clean unsigned release for local FX signing
         uses: actions/upload-artifact@v4
         with:
-          name: NAPOLI_FX135_9_14_7_UNSIGNED_RELEASE
+          name: NAPOLI_FX136_9_14_8_UNSIGNED_RELEASE
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
       - name: Save installable QA APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NAPOLI_FX135_9_14_7_DEBUG_TEST_ONLY
+          name: NAPOLI_FX136_9_14_8_DEBUG_TEST_ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
