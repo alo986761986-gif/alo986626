@@ -3,7 +3,7 @@
  * Autoplay is not forced on a page with disabled music or an active table. */
 (function(w,d){'use strict';
   if(w.NC135_LOBBY_MUSIC)return;
-  let scheduled=false, lastPlayed=false, userInteracted=false;
+  let scheduled=false, userInteracted=false;
   const music=()=>w.NC74_MUSIC;
   const isLobby=()=>!!d.querySelector('#root main.wrap .intro')&&!!d.querySelector('#root main.wrap .setup')&&!music()?.isInGame?.();
   function update(){
@@ -27,8 +27,6 @@
     btn.textContent=enabled?(playing?'♫ Musica attiva · ON':'♫ Attiva musica · ON'):'♫ Musica · OFF';
     btn.title=enabled?'Disattiva musica di sottofondo':'Attiva musica di sottofondo';
     // The existing WebView music controller handles player playback and pause.
-    if(enabled&&!playing&&userInteracted&&!m?.isInGame?.())m?.enable?.();
-    lastPlayed=playing;
   }
   function schedule(){if(scheduled)return;scheduled=true;w.requestAnimationFrame(update);}
   d.addEventListener('pointerdown',e=>{
