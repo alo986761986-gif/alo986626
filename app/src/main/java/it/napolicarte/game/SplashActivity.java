@@ -89,7 +89,8 @@ public final class SplashActivity extends Activity {
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             finish();
         };
-        handler.postDelayed(openAccount, 3900);
+        // FX136: let the studio's first intro remain visible before account access.
+        handler.postDelayed(openAccount, 6200);
     }
     @Override protected void onDestroy() {
         if (openAccount != null) handler.removeCallbacks(openAccount);
