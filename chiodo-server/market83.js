@@ -13,7 +13,12 @@ const CATALOG=Object.freeze(groups.flatMap(([type,names,base,step])=>names.map((
 const ITEMS=new Map(CATALOG.map(item=>[item.id,item]));
 let ready=null;
 function error(status,message){const e=new Error(message);e.status=status;return e;}
-function spendingEnabled(){return process.env.NC_MARKET_SPENDING_ENABLED==='true'&&process.env.NC_MARKET_LEDGER_RECONCILED==='true';}
+// Verified cosmetic ledger, independent of the legacy local gameplay wallet.
+// Do not mark the legacy ledger reconciled; only server-recorded grants are spendable.
+// A separate emergency switch can pause cosmetic spending.
+const STARTER_CREDITS=500,LEDGER_MODE='verified-market-v1';
+function spendingEnabled(){return process.env.NC_MARKET_PAUSED!=='true';}
+function meta(){return {spendingEnabled:spendingEnabled(),ledgerMode:LEDGER_MODE,starterCredits:STARTER_CREDITS};}
 async function setup(){
  if(!ready)ready=(async()=>{
   await social.initialize();
@@ -25,7 +30,7 @@ async function setup(){
    product_id text NOT NULL,credits integer NOT NULL CHECK(credits>0),
    order_id text,consumed_at timestamptz,received_at timestamptz NOT NULL DEFAULT now())`);
   // AdMob callbacks are only credited after verified Google ECDSA SSV.
-  await db.query("CREATE TABLE IF NOT EXISTS nc_admob_rewards (transaction_id varchar(128) PRIMARY KEY, firebase_uid text NOT NULL, amount integer NOT NULL CHECK(amount=350), rewarded_at timestamptz NOT NULL DEFAULT now())");
+  await db.query("CREATE TABLE IF NOT EXISTS nc_admob_rewards (transaction_id text PRIMARY KEY, firebase_uid text NOT NULL, amount integer NOT NULL CHECK(amount=350), received_at timestamptz NOT NULL DEFAULT now())");
   await db.query(`CREATE TABLE IF NOT EXISTS nc_market_purchases (
    uid text NOT NULL,item_id text NOT NULL,price integer NOT NULL CHECK(price>0),
    purchased_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(uid,item_id))`);
@@ -44,9 +49,9 @@ async function account(client,uid){
   (SELECT COALESCE(SUM(price),0) FROM nc_market_purchases WHERE uid=$1)::bigint AS spent`,[uid]);
  const row=r.rows[0],play=Number(row.play),daily=Number(row.daily),admob=Number(row.admob),spent=Number(row.spent);
  if(![play,daily,admob,spent].every(n=>Number.isSafeInteger(n)&&n>=0))throw error(503,'Saldo non disponibile');
- const verifiedGranted=play+daily+admob;
+ const verifiedGranted=STARTER_CREDITS+play+daily+admob;
  if(!Number.isSafeInteger(verifiedGranted)||spent>verifiedGranted)throw error(503,'Saldo non riconciliato');
- return {balance:verifiedGranted-spent,verifiedGranted,spent};
+ return {balance:verifiedGranted-spent,verifiedGranted,spent,starterCredits:STARTER_CREDITS};
 }
 async function read(uid,client=social.db()){
  const [balance,owned,equipped]=await Promise.all([
@@ -54,12 +59,16 @@ async function read(uid,client=social.db()){
   client.query('SELECT item_id FROM nc_market_purchases WHERE uid=$1 ORDER BY purchased_at,item_id',[uid]),
   client.query('SELECT category,item_id FROM nc_market_equipment WHERE uid=$1',[uid])
  ]);
- return {...balance,owned:owned.rows.map(x=>x.item_id),equipped:Object.fromEntries(equipped.rows.map(x=>[x.category,x.item_id]))};
+ return {...meta(),...balance,owned:owned.rows.map(x=>x.item_id),equipped:Object.fromEntries(equipped.rows.map(x=>[x.category,x.item_id]))};
+}
+async function equipOwned(client,uid,item){
+ await client.query(`INSERT INTO nc_market_equipment(uid,category,item_id) VALUES($1,$2,$3)
+  ON CONFLICT(uid,category) DO UPDATE SET item_id=excluded.item_id,updated_at=now()`,[uid,item.type,item.id]);
 }
 async function purchase(uid,itemId){
  const item=ITEMS.get(itemId);
  if(!item)throw error(400,'Articolo non valido');
- if(!spendingEnabled())throw error(503,'Acquisti cosmetici non ancora attivati');
+ if(!spendingEnabled())throw error(503,'Acquisti cosmetici temporaneamente sospesi');
  const db=social.db(),client=await db.connect();
  try{
   await client.query('BEGIN');
@@ -73,6 +82,7 @@ async function purchase(uid,itemId){
   const s=await account(client,uid);
   if(s.balance<item.price)throw error(409,'Crediti Market verificati insufficienti');
   await client.query('INSERT INTO nc_market_purchases(uid,item_id,price) VALUES($1,$2,$3)',[uid,item.id,item.price]);
+  await equipOwned(client,uid,item);
   const updated=await read(uid,client);
   await client.query('COMMIT');
   return {ok:true,alreadyOwned:false,itemId:item.id,charged:item.price,...updated};
@@ -84,8 +94,7 @@ async function equip(uid,itemId){
  const db=social.db();
  const owned=await db.query('SELECT 1 FROM nc_market_purchases WHERE uid=$1 AND item_id=$2',[uid,item.id]);
  if(!owned.rowCount)throw error(403,'Acquista prima questo articolo');
- await db.query(`INSERT INTO nc_market_equipment(uid,category,item_id) VALUES($1,$2,$3)
-  ON CONFLICT(uid,category) DO UPDATE SET item_id=excluded.item_id,updated_at=now()`,[uid,item.type,item.id]);
+ await equipOwned(db,uid,item);
  return {ok:true,...await read(uid)};
 }
 async function parseBody(req){
@@ -98,17 +107,17 @@ async function route(req,send,path){
  if(!['/market/catalog','/market/state','/market/buy','/market/equip'].includes(path))return send(404,{error:'Endpoint sconosciuto'});
  const readOnly=path==='/market/catalog'||path==='/market/state';
  if(req.method!==(readOnly?'GET':'POST'))return send(405,{error:'Metodo non consentito'});
- if(path==='/market/catalog')return send(200,{version:83,items:CATALOG,spendingEnabled:spendingEnabled()});
+ if(path==='/market/catalog')return send(200,{version:155,items:CATALOG,...meta()});
  try{
   const uid=await social.firebase(req);
   await setup();
-  if(path==='/market/state')return send(200,{version:83,items:CATALOG,spendingEnabled:spendingEnabled(),...await read(uid)});
+  if(path==='/market/state')return send(200,{version:155,items:CATALOG,...await read(uid)});
   const input=await parseBody(req);
   return send(200,path==='/market/buy'?await purchase(uid,input.itemId):await equip(uid,input.itemId));
  }catch(e){
   const status=e.status||503;
   if(status>=500)console.error('market route',e.message);
-  return send(status,{error:status>=500?(status===503&&e.message==='Acquisti cosmetici non ancora attivati'?e.message:'Market temporaneamente non disponibile'):e.message});
+  return send(status,{error:status>=500?(status===503&&e.message==='Acquisti cosmetici temporaneamente sospesi'?e.message:'Market temporaneamente non disponibile'):e.message});
  }
 }
-module.exports={CATALOG,ITEMS,spendingEnabled,setup,account,read,purchase,equip,route};
+module.exports={CATALOG,ITEMS,spendingEnabled,setup,account,read,purchase,equip,route,STARTER_CREDITS,LEDGER_MODE};
