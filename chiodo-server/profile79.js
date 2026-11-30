@@ -9,7 +9,7 @@ function utc(v=new Date()){return v.toISOString().slice(0,10)}
 function streak(dates,today=utc()){const values=new Set(dates.map(x=>x instanceof Date?utc(x):String(x).slice(0,10))),origin=Date.parse(today+'T00:00:00Z');const start=values.has(today)?0:1;let n=0,first=null;for(let i=start;i<366;i++){const date=utc(new Date(origin-i*MS));if(!values.has(date))break;n++;first=date;}return {days:n,start:first};}
 async function setup(){
  if(!setupPromise)setupPromise=(async()=>{
-  await social.initialize();await require('./daily71.js').setup();await require('./chat77.js').setup();const p=social.db();
+  await social.initialize();await require('./daily71.js').setup();await require('./chat77.js').setup();await require('./invites94.js').setup();const p=social.db();
   await p.query("CREATE TABLE IF NOT EXISTS nc_profile_photos(uid text PRIMARY KEY REFERENCES nc_social_users(uid) ON DELETE CASCADE,mime varchar(24) NOT NULL,content bytea NOT NULL,updated_at timestamptz NOT NULL DEFAULT now())");
   await p.query("CREATE TABLE IF NOT EXISTS nc_profile_missions(uid text NOT NULL REFERENCES nc_social_users(uid) ON DELETE CASCADE,day_utc date NOT NULL,mission varchar(20) NOT NULL,xp integer NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(uid,day_utc,mission))");
   await p.query("CREATE TABLE IF NOT EXISTS nc_profile_boosts(uid text NOT NULL REFERENCES nc_social_users(uid) ON DELETE CASCADE,streak_start date NOT NULL,days integer NOT NULL,xp integer NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(uid,streak_start,days))");
@@ -58,23 +58,46 @@ async function missionData(p,uid,info){
  p.query('SELECT days FROM nc_profile_boosts WHERE uid=$1 AND streak_start=$2',[uid,info.streak.start||'1900-01-01'])
  ]);
  const redeemed=new Set(claimed.rows.map(x=>x.mission)),today=checks.rows[0];
- return{day,streak:info.streak.days,missions:MISSIONS.map(x=>({...x,done:Number(today[x.id])>0,claimed:redeemed.has(x.id)})),
+ return{day,streak:info.streak.days,streakStart:info.streak.start,missions:MISSIONS.map(x=>({...x,done:Number(today[x.id])>0,claimed:redeemed.has(x.id)})),
  boosts:BOOSTS.map(x=>({...x,progress:Math.min(info.streak.days,x.days),ready:info.streak.days>=x.days,claimed:rewards.rows.some(y=>Number(y.days)===x.days)}))};
 }
+// Each unread chat message contributes once, even when grouped into one thread.
+function notificationItems(requests,acceptances,chat,invites,mission,seen){
+ const items=[],add=(item)=>items.push({...item,count:item.count||1,read:seen.has(item.key)||item.read===true});
+ const date=(v)=>new Date(v).toISOString();
+ for(const x of requests)add({key:'request:'+x.uid+':'+new Date(x.created_at).getTime(),title:'Nuova richiesta di amicizia',detail:x.nickname+' vuole aggiungerti',kind:'friends',createdAt:date(x.created_at)});
+ for(const x of acceptances)add({key:'accept:'+x.uid+':'+new Date(x.updated_at).getTime(),title:'Amicizia accettata',detail:x.nickname+' ha accettato',kind:'friends',createdAt:date(x.updated_at)});
+ for(const x of chat){const fresh=Number(x.fresh),total=Number(x.unread),nInvites=Number(x.invites)||0;
+  add({key:'chat:'+x.sender+':'+x.newest,title:nInvites?'Inviti e messaggi ricevuti':'Messaggi non letti',detail:x.nickname+' · '+(fresh||total)+' messaggi',kind:'chat',peer:x.sender,peerName:x.nickname,createdAt:date(x.created_at),count:fresh||total,read:fresh===0});
+ }
+ for(const x of invites)add({key:'invite:'+x.id,title:'Invito a una partita',detail:x.nickname+' · '+x.game,kind:'game_invites',inviteId:x.id,createdAt:date(x.created_at)});
+ if(!mission.missions.some(x=>x.id==='bonus'&&x.done))add({key:'daily:'+mission.day,title:'Bonus giornaliero disponibile',detail:'Riscatta il tuo premio gratuito di oggi',kind:'daily_bonus',createdAt:mission.day+'T00:00:00.000Z'});
+ for(const x of mission.missions.filter(x=>x.done&&!x.claimed))add({key:'mission:'+mission.day+':'+x.id,title:'Missione completata',detail:x.title+' · '+x.xp+' XP',kind:'missions',createdAt:mission.day+'T00:00:00.000Z'});
+ for(const x of (mission.boosts||[]).filter(x=>x.ready&&!x.claimed))add({key:'boost:'+(mission.streakStart||mission.day)+':'+x.days,title:'Premio Gran slancio disponibile',detail:x.days+' giorni consecutivi · '+x.xp+' XP',kind:'boost',createdAt:mission.day+'T00:00:00.000Z'});
+ items.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.key.localeCompare(b.key));
+ return {version:161,items,unread:items.reduce((sum,x)=>sum+(x.read?0:x.count),0),serverDate:mission.day};
+}
 async function notifications(p,uid,mission){
- const [requests,acceptances,chat,seen]=await Promise.all([
- p.query("SELECT f.requester AS uid,u.nickname,f.created_at FROM nc_social_friends f JOIN nc_social_users u ON u.uid=f.requester WHERE f.recipient=$1 AND f.status='pending' ORDER BY f.created_at DESC LIMIT 40",[uid]),
- p.query("SELECT f.recipient AS uid,u.nickname,f.updated_at FROM nc_social_friends f JOIN nc_social_users u ON u.uid=f.recipient WHERE f.requester=$1 AND f.status='accepted' ORDER BY f.updated_at DESC LIMIT 30",[uid]),
- p.query("SELECT sender,u.nickname,MAX(m.id)::text AS newest,COUNT(*)::integer AS unread FROM nc_chat_messages m JOIN nc_social_users u ON u.uid=m.sender WHERE m.recipient=$1 AND m.read_at IS NULL GROUP BY sender,u.nickname ORDER BY MAX(m.id) DESC LIMIT 40",[uid]),
- p.query('SELECT key FROM nc_profile_notif_read WHERE uid=$1 ORDER BY read_at DESC LIMIT 500',[uid])
+ // Match the newest acknowledged message ID per sender, so a new message does
+ // not reactivate older notifications from that sender. Chat read_at is respected.
+ const [requests,acceptances,chat,invites]=await Promise.all([
+ p.query("SELECT f.requester AS uid,u.nickname,f.created_at FROM nc_social_friends f JOIN nc_social_users u ON u.uid=f.requester WHERE f.recipient=$1 AND f.status='pending' ORDER BY f.created_at DESC",[uid]),
+ p.query("SELECT f.recipient AS uid,u.nickname,f.updated_at FROM nc_social_friends f JOIN nc_social_users u ON u.uid=f.recipient WHERE f.requester=$1 AND f.status='accepted' ORDER BY f.updated_at DESC",[uid]),
+ p.query(`WITH marks AS (
+   SELECT substring(key FROM '^chat:(.*):[0-9]+$') AS sender,MAX(substring(key FROM ':([0-9]+)$')::numeric) AS last_seen
+   FROM nc_profile_notif_read WHERE uid=$1 AND key ~ '^chat:.+:[0-9]+$' GROUP BY 1
+ )
+ SELECT m.sender,u.nickname,MAX(m.id)::text AS newest,MAX(m.created_at) AS created_at,COUNT(*)::integer AS unread,
+ COUNT(*) FILTER(WHERE m.id>COALESCE(marks.last_seen,0))::integer AS fresh,
+ COUNT(*) FILTER(WHERE m.id>COALESCE(marks.last_seen,0) AND m.kind='text' AND m.body LIKE '%NC3D-INVITE:%')::integer AS invites
+ FROM nc_chat_messages m JOIN nc_social_users u ON u.uid=m.sender LEFT JOIN marks ON marks.sender=m.sender
+ WHERE m.recipient=$1 AND m.read_at IS NULL GROUP BY m.sender,u.nickname ORDER BY MAX(m.id) DESC`,[uid]),
+ p.query("SELECT i.id,i.game,i.created_at,u.nickname FROM nc94_invites i JOIN nc_social_users u ON u.uid=i.sender WHERE i.recipient=$1 AND i.status='pending' AND i.expires_at>now() ORDER BY i.created_at DESC",[uid])
  ]);
- const items=[];
- for(const x of requests.rows)items.push({key:'request:'+x.uid+':'+new Date(x.created_at).getTime(),title:'Nuova richiesta di amicizia',detail:x.nickname+' vuole aggiungerti',kind:'friends'});
- for(const x of acceptances.rows)items.push({key:'accept:'+x.uid+':'+new Date(x.updated_at).getTime(),title:'Amicizia accettata',detail:x.nickname+' ha accettato',kind:'friends'});
- for(const x of chat.rows)items.push({key:'chat:'+x.sender+':'+x.newest,title:'Messaggi non letti',detail:x.nickname+' · '+x.unread+' messaggi',kind:'chat'});
- for(const x of mission.missions.filter(x=>x.done&&!x.claimed))items.push({key:'mission:'+mission.day+':'+x.id,title:'Missione completata',detail:x.title+' · '+x.xp+' XP',kind:'missions'});
- const read=new Set(seen.rows.map(x=>x.key));items.forEach(x=>x.read=read.has(x.key));items.sort((a,b)=>Number(a.read)-Number(b.read));
- return{items,unread:items.filter(x=>!x.read).length};
+ const first=notificationItems(requests.rows,acceptances.rows,chat.rows,invites.rows,mission,new Set());
+ const keys=first.items.map(x=>x.key);
+ const seen=keys.length?await p.query('SELECT key FROM nc_profile_notif_read WHERE uid=$1 AND key=ANY($2::varchar[])',[uid,keys]):{rows:[]};
+ return notificationItems(requests.rows,acceptances.rows,chat.rows,invites.rows,mission,new Set(seen.rows.map(x=>x.key)));
 }
 async function profileSummary(p,uid){
  const user=await account(p,uid),info=await compute(p,uid),ach=achievements(info),mission=await missionData(p,uid,info),notif=await notifications(p,uid,mission);
@@ -150,4 +173,4 @@ async function route(req,send,path){
   }
  }catch(e){const status=e.status||500;if(status===500)console.error('Profile79:',e.message);return send(status,{error:status===500?'Profilo temporaneamente non disponibile':e.message});}
 }
-module.exports={route,setup,streak,achievements,validateImage,claimMission,claimBoost,missionData,compute};
+module.exports={route,setup,streak,achievements,validateImage,claimMission,claimBoost,missionData,compute,notificationItems};
