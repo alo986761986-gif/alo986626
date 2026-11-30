@@ -22,6 +22,14 @@ with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as t:
             raise RuntimeError('Unexpected archived asset: '+member.name)
     t.extractall(assets)
 assert (assets/'index.html').is_file() and (assets/'nc121-card-motion.js').is_file()
+# FX139: preserve the authentic studio boot as its own asset.
+# MainActivity still reads studio.jpg (Neapolitan cards in delivered FX138);
+# SplashActivity exclusively reads boot-original.jpg on the first app opening.
+orig=assets/'studio.jpg'
+if not orig.is_file() or orig.stat().st_size!=185843 or hashlib.sha256(orig.read_bytes()).hexdigest()!='9977694bfca6f65a3b568ad9a6bbaf08f3fe2e5f1aa72b15bd75a2451d669b03':
+    raise RuntimeError('FX139 cannot recover authentic studio boot image')
+shutil.copy2(orig,assets/'boot-original.jpg')
+
 assert 'nc121-loader.css' in (assets/'index.html').read_text('utf-8')
 # FX128: rewarded-video-only. The original MainActivity contains the secure
 # rewarded video bridge; do not install the native banner/interstitial host.
@@ -153,9 +161,9 @@ def swap(text,old,new):
     return text.replace(old,new,1)
 s=re.sub(r"applicationId 'it.napolicarte.game'", "applicationId 'it.napolicarte.fix1'",s,count=1)
 if "applicationId 'it.napolicarte.fix1'" not in s:raise RuntimeError('Gradle package marker missing')
-s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 138',s,count=1)
-s=re.sub(r"\bversionName '9.14.0'", "versionName '9.15.0'",s,count=1)
-if not ('versionCode 138' in s and "versionName '9.15.0'" in s):raise RuntimeError('Gradle version not patched')
+s=re.sub(r'\bversionCode\s+104\b' ,'versionCode 139',s,count=1)
+s=re.sub(r"\bversionName '9.14.0'", "versionName '9.15.1'",s,count=1)
+if not ('versionCode 139' in s and "versionName '9.15.1'" in s):raise RuntimeError('Gradle version not patched')
 gradle.write_text(s,'utf-8')
 # AdMob app ID belongs to FX only.
 manifest=APP/'src/main/AndroidManifest.xml';s=manifest.read_text('utf-8')
@@ -215,4 +223,4 @@ assert not (assets/'nc122-ads-ui.js').exists()
 assert 'com.google.android.gms.ads.rewarded.RewardedAd.load' in s
 assert 'NCRewardNative' in s
 assert 'ca-app-pub-3210480040948197~3001001493' in manifest.read_text('utf-8')
-print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.15.0(138) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
+print('FX123 source reconstructed, AdMob test controller applied, Firebase FX OAuth selected, app 9.15.1(139) all-games turn-feedback candidate (NOT APPROVED FOR RELEASE).')
