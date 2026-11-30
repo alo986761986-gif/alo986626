@@ -41,7 +41,7 @@ public final class SplashActivity extends Activity {
         screen.addView(center, centerParams);
 
         ImageView brand = new ImageView(this);
-        brand.setContentDescription("Carte napoletane - apertura");
+        brand.setContentDescription("Bootanimation GAMES STUDIOS");
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int widthDp = Math.max(220, Math.min(340,
             (int)(getResources().getDisplayMetrics().widthPixels /
@@ -49,7 +49,7 @@ public final class SplashActivity extends Activity {
         LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(
             dp(widthDp), dp(260));
         center.addView(brand, imageParams);
-        try (InputStream input = getAssets().open("studio.jpg")) {
+        try (InputStream input = getAssets().open("boot-original.jpg")) {
             Bitmap bitmap = BitmapFactory.decodeStream(input);
             if (bitmap != null) brand.setImageBitmap(bitmap);
         } catch (Exception error) {
