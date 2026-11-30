@@ -53,7 +53,8 @@ function start(room,people,now){
 function simulate(room,people,now){
  if(room.status==='waiting'){
   const n=people.filter(x=>!x.left_at).length,s=obj(room.state);
-  if(n>=MIN_PLAYERS&&(n>=room.capacity||(s.waitUntil&&now>=s.waitUntil)))return start(room,people,now);
+  const wanted=room.mode==='private'&&Number.isInteger(s.privateExpected)?Math.max(MIN_PLAYERS,Math.min(room.capacity,s.privateExpected)):room.capacity;
+   if(n>=MIN_PLAYERS&&(n>=wanted||(s.waitUntil&&now>=s.waitUntil)))return start(room,people,now);
   if(n>=MIN_PLAYERS&&!s.waitUntil){s.waitUntil=now+WAIT_MS;room.state=s;return true}
   if(n<MIN_PLAYERS&&s.waitUntil){delete s.waitUntil;room.state=s;return true}
   return false;
@@ -107,8 +108,8 @@ async function join(uid,input){
  if(mode==='code'&&!/^[A-HJ-NP-Z2-9]{6}$/.test(invite))throw fail(400,'Codice invito non valido');
  return transaction(async p=>{
   await p.query('SELECT pg_advisory_xact_lock(920012)');
-  const existing=await p.query("SELECT r.id FROM nc_banco92_rooms r JOIN nc_banco92_members m ON m.room_id=r.id WHERE m.uid=$1 AND m.left_at IS NULL AND r.status IN ('waiting','playing') AND r.updated_at>now()-interval '60 minutes' ORDER BY r.created_at DESC LIMIT 1",[uid]);
-  if(existing.rowCount)return {...await advance(p,existing.rows[0].id,uid),reconnected:true};
+  const existing=await p.query("SELECT r.id,r.code,r.mode FROM nc_banco92_rooms r JOIN nc_banco92_members m ON m.room_id=r.id WHERE m.uid=$1 AND m.left_at IS NULL AND r.status IN ('waiting','playing') AND r.updated_at>now()-interval '60 minutes' ORDER BY r.created_at DESC LIMIT 1",[uid]);
+  if(existing.rowCount){const old=existing.rows[0];if(mode==='code'&&(old.mode!=='private'||old.code!==invite))throw fail(409,'Sei già in un altro tavolo. Esci prima di accettare il nuovo invito.');if(mode==='private'&&old.mode!=='private')throw fail(409,'Esci dal tavolo attuale prima di crearne uno privato.');return {...await advance(p,old.id,uid),reconnected:true};}
   const user=await p.query('SELECT nickname FROM nc_social_users WHERE uid=$1',[uid]);
   if(!user.rowCount)throw fail(409,'Imposta prima un nickname nella sezione Amici');
   let target=null;
@@ -121,7 +122,7 @@ async function join(uid,input){
    target=r.rows[0]||null;
   }
   if(!target){
-   const r=await p.query("INSERT INTO nc_banco92_rooms(id,mode,code,capacity,host_uid) VALUES($1,$2,$3,$4,$5) RETURNING *",[newId(),mode==='private'?'private':mode,mode==='private'?code():null,capacity,uid]);
+   const r=await p.query("INSERT INTO nc_banco92_rooms(id,mode,code,capacity,host_uid,state) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING *",[newId(),mode==='private'?'private':mode,mode==='private'?code():null,capacity,uid,JSON.stringify(mode==='private'?{privateExpected:Number.isInteger(input.privateExpected)?Math.max(2,Math.min(capacity,input.privateExpected)):capacity}:{})]);
    target=r.rows[0];
   }
   const group=await members(p,target.id);

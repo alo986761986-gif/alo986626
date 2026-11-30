@@ -60,8 +60,18 @@ else if(m.kind!=='poll')throw Error('Operazione sconosciuta');
 if(m.kind==='poll'&&r.voice[seat])r.voice[seat]=now;r.updated=now;
 return {chat:r.chat.filter(x=>x.id>Number(m.afterChat||0)),chatSeq:r.chatSeq,signalSeq:r.signalSeq,signals:r.signals.filter(x=>x.to===seat&&x.id>Number(m.afterSignal||0)).slice(0,24),voiceSeats:Object.keys(r.voice).map(Number),users:r.members.map((x,i)=>({seat:i,name:x.name,bot:!!x.bot})).filter(x=>!x.bot),iceServers:[{urls:'stun:stun.l.google.com:19302'}]};}
 function auth(t){const s=sessions.get(t);if(!s||!rooms.has(s.room.id))throw Error('Sessione non valida');s.room.updated=Date.now();return s;}
+// Private games wait for at least one invited human before filling remaining seats.
+function privateReady(r,now=Date.now()){
+ if(!r.private||r.game)return false;
+ const humans=r.members.filter(m=>!m.bot).length;
+ if(humans<2){r.matchDeadline=0;return false;}
+ const wanted=Number.isInteger(r.privateExpected)?Math.max(2,Math.min(r.n,r.privateExpected)):r.n;
+ if(humans>=wanted)return true;
+ if(!r.matchDeadline)r.matchDeadline=now+MATCH_WAIT;
+ return now>=r.matchDeadline;
+}
 function tick(r,now=Date.now()){
- if(!r.game){if(r.matchDeadline&&now>=r.matchDeadline)startRoom(r,true);if(!r.game)return;}
+ if(!r.game){if(r.private?privateReady(r,now):(r.matchDeadline&&now>=r.matchDeadline))startRoom(r,true);if(!r.game)return;}
  const g=r.game;
  if(g.pending&&r.deadline&&now>=r.deadline){g.resolve(r.called);r.called=[];r.deadline=0;r.revision++;}
  if(g.ended){
@@ -159,7 +169,7 @@ function join(n,name,options='individual'){
   if(r.members.length>=r.n)throw Error('Stanza privata completa');
  }else if(opts.private===true){
   r={id:id(),n,format,private:true,code:makePrivateCode(),dropInAudience:opts.dropInAudience==='closed'?'closed':'friends',
-    members:[],game:null,revision:0,deadline:0,called:[],updated:now,matchDeadline:opts.fillPrivateBots===true?now+MATCH_WAIT:0,botDue:0};
+    members:[],game:null,revision:0,deadline:0,called:[],updated:now,matchDeadline:0,privateExpected:Number.isInteger(opts.privateExpected)?Math.max(2,Math.min(n,opts.privateExpected)):n,botDue:0};
   rooms.set(r.id,r);
  }else{
   r=[...rooms.values()].find(room=>!room.private&&room.n===n&&(room.format||'individual')===format&&!room.game&&room.members.length<n);
@@ -172,7 +182,7 @@ function join(n,name,options='individual'){
  const t=id(),seat=r.members.length;
  r.members.push({name,t,bot:false,avatarId:0,photo:null,photoMode:'avatar',lastSeen:now});
  sessions.set(t,{room:r,seat});r.updated=now;r.revision++;
- if(r.members.length===n)startRoom(r);
+ if(r.members.length===n)startRoom(r);else if(r.private&&privateReady(r,now))startRoom(r,true);
  return {token:t,state:state(t)};
 }
 function verifyPrivateInvite(sessionToken,roomCode){
@@ -186,7 +196,7 @@ function verifyPrivateInvite(sessionToken,roomCode){
  return {game:'chiodo121',code:r.code,roomId:r.id,seats:r.n,format:r.format,hostName:member.name};
 }
 function leave(t){const {room:r,seat}=auth(t);sessions.delete(t);
- if(!r.game){r.members.splice(seat,1);r.members.forEach((p,i)=>{const session=sessions.get(p.t);if(session)session.seat=i;});if(!r.members.length)dropRoom(r);else r.revision++;return {ok:true};}
+ if(!r.game){r.members.splice(seat,1);r.members.forEach((p,i)=>{const session=sessions.get(p.t);if(session)session.seat=i;});if(!r.members.length)dropRoom(r);else {if(r.private&&r.members.length<2)r.matchDeadline=0;r.revision++;}return {ok:true};}
  if(!r.members.some((p,i)=>i!==seat&&!p.bot)){dropRoom(r);return {ok:true};}
  const bot=botMember(r);r.members[seat]=bot;r.game.players[seat].name=bot.name;r.game.players[seat].bot=true;r.game.players[seat].photo=null;r.game.players[seat].photoMode='avatar';if(r.voice)delete r.voice[seat];if(r.signals)r.signals=r.signals.filter(x=>x.from!==seat&&x.to!==seat);r.botDue=0;r.revision++;return {ok:true};
 }

@@ -66,7 +66,21 @@
       }
       checkTurn(room);
     }
+    function privateReady(room) {
+      if(!room.private||room.state)return false;
+      const humans=room.members.filter(m=>!m.bot).length;
+      if(humans<2){room.privateStartDeadline=0;return false;}
+      const wanted=Number.isInteger(room.privateExpected)?Math.max(2,Math.min(room.seats,room.privateExpected)):room.seats;
+      if(humans>=wanted)return true;
+      if(!room.privateStartDeadline)room.privateStartDeadline=now()+SEARCH_MS;
+      return now()>=room.privateStartDeadline;
+    }
+    function fillRemaining(room) {
+      while(room.members.length<room.seats)room.members.push({name:'CPU '+room.members.length,bot:true,requests:[]});
+      begin(room);
+    }
     function tickRoom(room) {
+      if(!room.state&&privateReady(room))fillRemaining(room);
       if (!room.state || room.state.status !== 'playing') return;
       const seat = room.state.turn, player = room.members[seat];
       if (!player) fail('Posto non valido.', 500);
@@ -81,7 +95,7 @@
       const room = session.room, seat = session.seat;
       const base = room.state ? engines[room.game].view(room.state, seat) : { status: 'waiting', turn: null, phase: 'waiting', hand: [], table: [], trick: [], players: [], actions: [], result: null, message: 'Ricerca di altri giocatori…', log: [] };
       const players = room.members.map((member, i) => Object.assign({}, base.players && base.players[i] || {}, { seat: i, name: member.name, bot: !!member.bot }));
-      return Object.assign({}, base, { players, game: room.game, title: engines[room.game].title, seats: room.seats, seat, roomId: room.id, code: room.private ? room.code : null, private: room.private, revision: room.revision, serverNow: now(), turnDeadline: room.deadline || 0, searchDeadline: room.searchDeadline, canFill: !room.state && seat === 0 && now() >= room.searchDeadline, humanCount: room.members.filter(p => !p.bot).length, botCount: room.members.filter(p => p.bot).length, vacantSeats: room.members.filter(p => p.bot && p.replaced === true).length, version: VERSION, rules: engines[room.game].rules });
+      return Object.assign({}, base, { players, game: room.game, title: engines[room.game].title, seats: room.seats, seat, roomId: room.id, code: room.private ? room.code : null, private: room.private, revision: room.revision, serverNow: now(), turnDeadline: room.deadline || 0, searchDeadline: room.private?(room.privateStartDeadline||0):room.searchDeadline, canFill: !room.state && seat === 0 && (room.private?room.members.filter(m=>!m.bot).length>=2&&!!room.privateStartDeadline&&now()>=room.privateStartDeadline:now()>=room.searchDeadline), humanCount: room.members.filter(p => !p.bot).length, botCount: room.members.filter(p => p.bot).length, vacantSeats: room.members.filter(p => p.bot && p.replaced === true).length, version: VERSION, rules: engines[room.game].rules });
     }
     function join(input) {
       input = input || {};
@@ -107,7 +121,7 @@
       const withBots = input.bot === true && !invite;
       if (!room && !withBots && !input.private) room = Array.from(rooms.values()).find(r => !r.private && !r.local && r.game === game && r.seats === seats && !r.state && r.members.length < r.seats && now() - r.created < 180000);
       if (!room) {
-        room = { id: makeToken(), game, seats, private: !!input.private, local: withBots, code: null, created: now(), updated: now(), searchDeadline: now() + SEARCH_MS, members: [], state: null, revision: 0, deadline: 0, botDue: 0 };
+        room = { id: makeToken(), game, seats, private: !!input.private, local: withBots, code: null, created: now(), updated: now(), searchDeadline: now() + SEARCH_MS, privateExpected:Number.isInteger(input.privateExpected)?Math.max(2,Math.min(seats,input.privateExpected)):seats, privateStartDeadline:0, members: [], state: null, revision: 0, deadline: 0, botDue: 0 };
         if (room.private) {
           for (let attempt = 0; attempt < 20; attempt++) {
             const code = makeToken().replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase();
@@ -120,8 +134,7 @@
       const key = makeToken(), seat = room.members.length;
       room.members.push({ token: key, name: cleanName(input.name), bot: false, requests: [] });
       const session = { room, seat }; sessions.set(key, session); room.updated = now(); room.revision++;
-      if (withBots) while (room.members.length < room.seats) room.members.push({ name: 'CPU ' + room.members.length, bot: true, requests: [] });
-      try { begin(room); } catch (error) { sessions.delete(key); room.members.splice(seat, 1); if (!room.members.length || withBots) remove(room); throw error; }
+      try { if(withBots||privateReady(room))fillRemaining(room);else begin(room); } catch (error) { sessions.delete(key); room.members.splice(seat, 1); if (!room.members.length || withBots) remove(room); throw error; }
       return { token: key, state: view(session) };
     }
     function state(key) { const session = auth(key); tickRoom(session.room); return view(session); }
@@ -138,7 +151,8 @@
     }
     function fill(key) {
       const session = auth(key), room = session.room;
-      if (room.state || session.seat !== 0 || now() < room.searchDeadline) fail('Solo il creatore può completare il tavolo dopo 30 secondi.');
+      if(room.state)return view(session);
+      if (session.seat !== 0 || (room.private?room.members.filter(m=>!m.bot).length<2||!room.privateStartDeadline||now()<room.privateStartDeadline:now()<room.searchDeadline)) fail('Attendi almeno un amico invitato e la fine del conto alla rovescia.');
       while (room.members.length < room.seats) room.members.push({ name: 'CPU ' + room.members.length, bot: true, requests: [] });
       begin(room); return view(session);
     }
@@ -147,6 +161,7 @@
       sessions.delete(key);
       if (!room.state) {
         room.members.splice(seat, 1);
+        if(room.private&&room.members.length<2)room.privateStartDeadline=0;
         room.members.forEach((p, i) => { const s = sessions.get(p.token); if (s) s.seat = i; });
       } else room.members[seat] = { name: 'CPU ' + (seat + 1), bot: true, replaced: true, requests: [] };
       room.revision++;
