@@ -15,10 +15,10 @@ let ready=null;
 function error(status,message){const e=new Error(message);e.status=status;return e;}
 // Verified cosmetic ledger, independent of the legacy local gameplay wallet.
 // Do not mark the legacy ledger reconciled; only server-recorded grants are spendable.
-// A separate emergency switch can pause cosmetic spending.
-const STARTER_CREDITS=500,LEDGER_MODE='verified-market-v1';
-function spendingEnabled(){return process.env.NC_MARKET_PAUSED!=='true';}
-function meta(){return {spendingEnabled:spendingEnabled(),ledgerMode:LEDGER_MODE,starterCredits:STARTER_CREDITS};}
+// Keep server spending closed until legacy gameplay credits are reconciled. The client can purchase device-local cosmetics using its existing game wallet.
+const STARTER_CREDITS=0,LEDGER_MODE='verified-market-v1';
+function spendingEnabled(){return process.env.NC_MARKET_SPENDING_ENABLED==='true'&&process.env.NC_MARKET_LEDGER_RECONCILED==='true'&&process.env.NC_MARKET_PAUSED!=='true';}
+function meta(){return {spendingEnabled:spendingEnabled(),ledgerMode:LEDGER_MODE,starterCredits:STARTER_CREDITS,localCosmeticsSupported:true};}
 async function setup(){
  if(!ready)ready=(async()=>{
   await social.initialize();
