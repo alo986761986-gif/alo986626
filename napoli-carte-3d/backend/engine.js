@@ -29,9 +29,9 @@ const teamFor = (r,seat)=>isTeams(r)?seat%2:seat;
 const labelFor = (r,i)=>isTeams(r)?`Squadra ${i+1}`:r.players[i]?.name||`Giocatore ${i+1}`;
 function log(r,s){r.log.unshift(s); if(r.log.length>8)r.log.length=8;}
 function newRoom(game,seats,format='individual'){housekeeping();if(rooms.size>=MAX_ROOMS)throw new Error('Server occupato: riprova tra poco. Le partite in corso sono protette.');const startAt=now();const r={id:uid(),game,seats,format,players:[],status:'waiting',deck:[],table:[],trick:[],trump:null,turn:0,scopes:Array(seats).fill(0),lastCapture:null,banker:seats-1,stood:[],friendRequests:new Set(),friendPairs:new Set(),scores:[],result:null,log:[],created:startAt,updated:startAt,matchDeadline:startAt+MATCH_WAIT}; rooms.set(r.id,r); return r;}
-function addPlayer(r,name,bot){const p={token:bot?null:uid(),name:String(name||'Giocatore').trim().slice(0,19)||'Giocatore',bot:!!bot,avatarId:bot?r.players.length%12:0,photo:null,photoMode:'avatar',profileVersion:0,lastSeen:now(),hand:[],pile:[]};r.players.push(p);if(p.token)playerRoom.set(p.token,r.id);return p;}
+function addPlayer(r,name,bot){const p={token:bot?null:uid(),name:String(name||'Giocatore').trim().slice(0,24)||'Giocatore',bot:!!bot,avatarId:bot?r.players.length%12:0,photo:null,photoMode:'avatar',profileVersion:0,lastSeen:now(),hand:[],pile:[]};r.players.push(p);if(p.token)playerRoom.set(p.token,r.id);return p;}
 function deal(r,count){for(let k=0;k<count;k++)for(let p of r.players)if(r.deck.length)p.hand.push(r.deck.pop());}
-function start(r){r.botTurnAfter=0;r.turnRevision=0;r.deck=shuffle(deck40());r.table=[];r.trick=[];r.turn=0;r.scopes=Array(r.seats).fill(0);r.lastCapture=null;r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.log=[];for(const p of r.players){p.hand=[];p.pile=[];}
+function start(r){r.matchNumber=(r.matchNumber||0)+1;r.rematchVotes=[];r.rematchClosed=false;r.botTurnAfter=0;r.turnRevision=0;r.deck=shuffle(deck40());r.table=[];r.trick=[];r.turn=0;r.scopes=Array(r.seats).fill(0);r.lastCapture=null;r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.log=[];for(const p of r.players){p.hand=[];p.pile=[];}
  if(r.game==='scopa'||r.game==='asso'||r.game==='ruba'){r.table=r.deck.splice(-4);deal(r,3);}
  else if(r.game==='scopone')deal(r,10);
  else if(r.game==='briscola'){deal(r,3);r.trump=r.deck[0]||null;}
@@ -59,7 +59,7 @@ function matchTick(at=now()){
 function join({game,seats,name,bot,invite,private: privateRoom,format,privateExpected}){
  matchTick();
 
- name=String(name||'Giocatore').replace(/[<>]/g,'').slice(0,19);
+ name=String(name||'Giocatore').replace(/[<>]/g,'').slice(0,24);
  const code=String(invite||'').trim().toUpperCase();
  let r;
  if(code){
@@ -104,7 +104,7 @@ function profile(token,data){
  const {r,seat}=auth(token),p=r.players[seat];
  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Profilo non valido');
  if(Object.prototype.hasOwnProperty.call(data,'avatarId')){const x=Number(data.avatarId);if(!Number.isInteger(x)||x<0||x>11)throw new Error('Avatar non valido');p.avatarId=x;}
- if(Object.prototype.hasOwnProperty.call(data,'name')){const n=String(data.name).trim().replace(/[<>\r\n\t]/g,'').slice(0,19);if(!n)throw new Error('Nickname non valido');p.name=n;}
+ if(Object.prototype.hasOwnProperty.call(data,'name')){const n=String(data.name).trim().replace(/[<>\r\n\t]/g,'').slice(0,24);if(!n)throw new Error('Nickname non valido');p.name=n;}
  if(Object.prototype.hasOwnProperty.call(data,'photoMode')){if(!['avatar','public','room','friends'].includes(data.photoMode))throw new Error('Privacy foto non valida');p.photoMode=data.photoMode;}
  if(Object.prototype.hasOwnProperty.call(data,'photo'))p.photo=validPhoto(data.photo);
  p.profileVersion++;return state(token);
@@ -222,8 +222,20 @@ function botStep(r){
  r.botTurnAfter=r.status==='playing'&&r.players[r.turn]?.bot?at+CPU_TURN_DELAY_MS:0;
  return true;
 }
-function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchDeadline:r.status==='waiting'?(r.private?(r.privateStartDeadline||0):(r.matchDeadline||r.created+MATCH_WAIT)):0,privateExpected:r.private?r.privateExpected||r.seats:undefined,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
-function action(token,move){const {r,seat}=auth(token);play(r,seat,move);botStep(r);return state(token);}
+function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchNumber:r.matchNumber||1,rematch:r.game==='sette'?{votes:r.rematchVotes||[],closed:!!r.rematchClosed}:undefined,matchDeadline:r.status==='waiting'?(r.private?(r.privateStartDeadline||0):(r.matchDeadline||r.created+MATCH_WAIT)):0,privateExpected:r.private?r.privateExpected||r.seats:undefined,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
+function rematch(r,seat,move){
+ if(r.game!=='sette')throw Error('Rivincita non disponibile per questo gioco');
+ const round=r.matchNumber||1;
+ if(move.round!==round){if(Number.isInteger(move.round)&&move.round<round)return;throw Error('Partita cambiata: aggiorna il tavolo');}
+ if(r.status!=='finished')throw Error('Completa prima la partita');
+ if(r.rematchClosed||r.players.some(p=>!p.bot&&!p.token))throw Error('Un avversario ha lasciato il tavolo. Rivincita non disponibile.');
+ if(!Array.isArray(r.rematchVotes))r.rematchVotes=[];
+ if(!r.rematchVotes.includes(seat))r.rematchVotes.push(seat);
+ if(r.players.every((p,i)=>p.bot||r.rematchVotes.includes(i))){
+  r.matchNumber=round;start(r);
+ }
+}
+function action(token,move){const {r,seat}=auth(token);if(move?.action==='rematch'){rematch(r,seat,move);return state(token);}play(r,seat,move);botStep(r);return state(token);}
 function opts(token,card){const {r,seat}=auth(token);botStep(r);return {options:getChoices(r,seat,card)};}
 function housekeeping(){const n=now();let removed=0;
  for(const r of rooms.values()){
@@ -240,10 +252,11 @@ function leave(token){const {r,seat}=auth(token),p=r.players[seat];
   r.players.splice(seat,1);if(p.token)playerRoom.delete(p.token);
   if(!r.players.length)purgeRoom(r);else {if(r.private&&r.players.length<2)r.privateStartDeadline=0;log(r,`${p.name} ha abbandonato la sala.`);}
  }else if(r.status==='playing'){
+  if(r.game==='sette')r.rematchClosed=true;
   playerRoom.delete(p.token);p.token=null;p.bot=true;p.photo=null;p.photoMode='avatar';p.name=p.name+' (CPU)';
   log(r,`${p.name} continua la partita come giocatore automatico.`);
   if(r.players.every(z=>z.bot))purgeRoom(r);else botStep(r);
- }else if(p.token){playerRoom.delete(p.token);p.token=null;p.bot=true;}
+ }else if(p.token){if(r.game==='sette')r.rematchClosed=true;playerRoom.delete(p.token);p.token=null;p.bot=true;if(r.players.every(z=>z.bot))purgeRoom(r);}
  return {ok:true};}
 function statusInfo(){matchTick();const v=[...rooms.values()];return {ok:true,title:'Napoli Carte 3D',onlinePlayers:v.reduce((n,r)=>n+r.players.filter(p=>!p.bot).length,0),activeTables:v.filter(r=>r.status==='playing').length,waitingTables:v.filter(r=>r.status==='waiting').length,games:GAME_IDS};}
 
@@ -271,7 +284,7 @@ function importSnapshot(snapshot){
   const r={...src,live:undefined,friendRequests:new Set(src.friendRequests||[]),friendPairs:new Set(src.friendPairs||[])};
   r.players=src.players.map(p=>{
    if(!p||typeof p!=='object'||typeof p.name!=='string'||!Array.isArray(p.hand)||!Array.isArray(p.pile))throw Error('Snapshot giocatore non valido');
-   return {...p,name:p.name.slice(0,19),photo:null,photoMode:'avatar',lastSeen:now()};
+   return {...p,name:p.name.slice(0,24),photo:null,photoMode:'avatar',lastSeen:now()};
   });
   for(const p of r.players){
    if(p.token){if(typeof p.token!=='string'||p.token.length>180||keys.has(p.token))throw Error('Snapshot token non valido');
