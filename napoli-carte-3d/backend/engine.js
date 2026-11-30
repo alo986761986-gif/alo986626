@@ -38,15 +38,25 @@ function start(r){r.botTurnAfter=0;r.turnRevision=0;r.deck=shuffle(deck40());r.t
  else if(r.game==='sette')deal(r,1);
  log(r,`Inizia ${RULES[r.game].title}. Tocca a ${r.players[0].name}.`);
 }
+// A private invitation starts after the selected friends arrive, never alone.
+function privateReady(r,at=now()){
+ if(!r.private||r.status!=='waiting')return false;
+ const humans=r.players.filter(p=>!p.bot).length;
+ if(humans<2){r.privateStartDeadline=0;return false;}
+ const wanted=Number.isInteger(r.privateExpected)?Math.max(2,Math.min(r.seats,r.privateExpected)):r.seats;
+ if(humans>=wanted)return true;
+ if(!r.privateStartDeadline)r.privateStartDeadline=at+MATCH_WAIT;
+ return at>=r.privateStartDeadline;
+}
 function matchTick(at=now()){
  for(const r of rooms.values()){
-  if(r.status!=='waiting'||r.private||r.players.length===0)continue;
-  if(at<(r.matchDeadline||r.created+MATCH_WAIT))continue;
+  if(r.status!=='waiting'||r.players.length===0)continue;
+  if(r.private){if(!privateReady(r,at))continue;}else if(at<(r.matchDeadline||r.created+MATCH_WAIT))continue;
   while(r.players.length<r.seats)addPlayer(r,'CPU '+(r.players.length+1),true);
   if(r.players.length===r.seats)start(r);
  }
 }
-function join({game,seats,name,bot,invite,private: privateRoom,format}){
+function join({game,seats,name,bot,invite,private: privateRoom,format,privateExpected}){
  matchTick();
 
  name=String(name||'Giocatore').replace(/[<>]/g,'').slice(0,19);
@@ -64,13 +74,14 @@ function join({game,seats,name,bot,invite,private: privateRoom,format}){
  if(!['individual','pairs'].includes(format)||format==='pairs'&&seats!==4)throw new Error('Modalità di gioco non valida');
  if(bot){r=newRoom(game,seats,format); const me=addPlayer(r,name,false);for(let i=1;i<seats;i++)addPlayer(r,`CPU ${i}`,true);start(r); return {token:me.token,roomId:r.id};}
  if(!r && privateRoom){
-   r=newRoom(game,seats,format);r.private=true;
+   r=newRoom(game,seats,format);r.private=true;r.privateExpected=Number.isInteger(privateExpected)?Math.max(2,Math.min(seats,privateExpected)):seats;r.privateStartDeadline=0;
    for(let i=0;i<20;i++){const code=crypto.randomUUID().replace(/-/g,'').slice(0,6).toUpperCase();if(![...rooms.values()].some(v=>v!==r&&v.code===code)){r.code=code;break;}}
    if(!r.code)throw new Error('Impossibile creare il codice stanza');
  }
  if(!r)r=[...rooms.values()].find(v=>v.status==='waiting'&&!v.private&&v.game===game&&v.seats===seats&&(v.format|| (v.seats===4&&['scopa','scopone','briscola','asso'].includes(v.game)?'pairs':'individual'))===format&&v.players.length<seats&&now()<(v.matchDeadline||v.created+MATCH_WAIT));
  if(!r)r=newRoom(game,seats,format);
  const me=addPlayer(r,name,false);log(r,`${me.name} è entrato. ${r.players.length}/${r.seats} giocatori.`);
+ if(r.private&&privateReady(r)){while(r.players.length<r.seats)addPlayer(r,'CPU '+(r.players.length+1),true);}
  if(r.players.length===r.seats)start(r);
  return {token:me.token,roomId:r.id,code:r.code||null};
 }
@@ -211,7 +222,7 @@ function botStep(r){
  r.botTurnAfter=r.status==='playing'&&r.players[r.turn]?.bot?at+CPU_TURN_DELAY_MS:0;
  return true;
 }
-function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchDeadline:r.status==='waiting'&&!r.private?(r.matchDeadline||r.created+MATCH_WAIT):0,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
+function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchDeadline:r.status==='waiting'?(r.private?(r.privateStartDeadline||0):(r.matchDeadline||r.created+MATCH_WAIT)):0,privateExpected:r.private?r.privateExpected||r.seats:undefined,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
 function action(token,move){const {r,seat}=auth(token);play(r,seat,move);botStep(r);return state(token);}
 function opts(token,card){const {r,seat}=auth(token);botStep(r);return {options:getChoices(r,seat,card)};}
 function housekeeping(){const n=now();let removed=0;
@@ -227,7 +238,7 @@ function housekeeping(){const n=now();let removed=0;
 function leave(token){const {r,seat}=auth(token),p=r.players[seat];
  if(r.status==='waiting'){
   r.players.splice(seat,1);if(p.token)playerRoom.delete(p.token);
-  if(!r.players.length)purgeRoom(r);else log(r,`${p.name} ha abbandonato la sala.`);
+  if(!r.players.length)purgeRoom(r);else {if(r.private&&r.players.length<2)r.privateStartDeadline=0;log(r,`${p.name} ha abbandonato la sala.`);}
  }else if(r.status==='playing'){
   playerRoom.delete(p.token);p.token=null;p.bot=true;p.photo=null;p.photoMode='avatar';p.name=p.name+' (CPU)';
   log(r,`${p.name} continua la partita come giocatore automatico.`);
