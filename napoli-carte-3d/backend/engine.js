@@ -31,11 +31,56 @@ function log(r,s){r.log.unshift(s); if(r.log.length>8)r.log.length=8;}
 function newRoom(game,seats,format='individual'){housekeeping();if(rooms.size>=MAX_ROOMS)throw new Error('Server occupato: riprova tra poco. Le partite in corso sono protette.');const startAt=now();const r={id:uid(),game,seats,format,players:[],status:'waiting',deck:[],table:[],trick:[],trump:null,turn:0,scopes:Array(seats).fill(0),lastCapture:null,banker:seats-1,stood:[],friendRequests:new Set(),friendPairs:new Set(),scores:[],result:null,log:[],created:startAt,updated:startAt,matchDeadline:startAt+MATCH_WAIT}; rooms.set(r.id,r); return r;}
 function addPlayer(r,name,bot){const p={token:bot?null:uid(),name:String(name||'Giocatore').trim().slice(0,24)||'Giocatore',bot:!!bot,avatarId:bot?r.players.length%12:0,photo:null,photoMode:'avatar',profileVersion:0,lastSeen:now(),hand:[],pile:[]};r.players.push(p);if(p.token)playerRoom.set(p.token,r.id);return p;}
 function deal(r,count){for(let k=0;k<count;k++)for(let p of r.players)if(r.deck.length)p.hand.push(r.deck.pop());}
+// NC163: server/bundled engine shared series rules. No currency is held by this
+// engine: payouts describe virtual game results, not verified account money.
+function nc163Groups(r){return isTeams(r)?2:r.seats;}
+function nc163NewSeries(r){return {version:163,round:1,wins:Array(nc163Groups(r)).fill(0),history:[],complete:false,leaders:[],finalWinners:[]};}
+function nc163Stake(round){return round>=1&&round<=11?round*50:0;}
+function nc163Deal(r){
+ const q=r.royale;
+ r.deck=shuffle(deck40());r.table=[];r.trick=[];r.trump=null;r.banker=(r.seats-1+q.round-1)%r.seats;r.turn=(r.banker+1)%r.seats;
+ r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.rematchVotes=[];r.botTurnAfter=0;r.turnRevision=(r.turnRevision||0)+1;r.log=[];
+ for(const p of r.players){p.hand=[];p.pile=[];}
+ deal(r,1);log(r,(q.round<=11?'Round '+q.round+'/11':'Spareggio')+' · Banco: '+r.players[r.banker].name+' · Puntata '+nc163Stake(q.round)+' crediti');
+}
+function nc163Leaders(wins){const best=Math.max(...wins);return wins.map((v,i)=>v===best?i:-1).filter(i=>i>=0);}
+function nc163Members(r,groups){return r.players.map((_,i)=>groups.includes(isTeams(r)?i%2:i)?i:-1).filter(i=>i>=0);}
+function nc163Split(amount,members,seats){const out=Array(seats).fill(0);if(!members.length)return out;const base=Math.floor(amount/members.length),rest=amount%members.length;members.forEach((seat,i)=>out[seat]=base+(i<rest?1:0));return out;}
+function nc163Finish(r){
+ const q=r.royale;if(!q||q.complete||q.history.some(x=>x.round===q.round))return;
+ const eligible=q.round>11?q.leaders:r.scores.map((_,i)=>i),best=Math.max(...eligible.map(i=>r.scores[i].points));
+ const winners=eligible.filter(i=>r.scores[i].points===best),members=nc163Members(r,winners);
+ if(q.round<=11)for(const i of winners)q.wins[i]++;
+ const stake=nc163Stake(q.round),pot=stake*r.seats,payouts=nc163Split(pot,members,r.seats);
+ q.history.push({round:q.round,stake,pot,winners:winners.slice(),payouts});
+ if(q.round===11)q.leaders=nc163Leaders(q.wins);
+ else if(q.round>11)q.leaders=winners.slice();
+ if(q.round>=11&&q.leaders.length===1){q.complete=true;q.finalWinners=q.leaders.slice();}
+ r.status='finished';r.turn=-1;
+ const names=winners.map(i=>r.scores[i].name).join(' · ');
+ r.result=q.complete?'Vittoria finale · '+r.scores[q.finalWinners[0]].name+' · '+q.wins[q.finalWinners[0]]+' round vinti':(q.round<=11?'Round '+q.round+' · ':'Spareggio · ')+(winners.length>1?'Piatto condiviso: ':'Vince ')+names;
+ log(r,r.result);
+}
+function nc163View(r){
+ const q=r.royale;if(!q)return r.royaleEnabled?{version:163,round:0,rounds:11,stake:50,pot:0,wins:[],history:[],complete:false,leaders:[],finalWinners:[],bonus:Array(r.seats).fill(0)}:undefined;
+ const stake=nc163Stake(q.round),bonus=q.complete?nc163Split(100,nc163Members(r,q.finalWinners),r.seats):Array(r.seats).fill(0);
+ return {version:163,round:q.round,rounds:11,stake,pot:stake*r.seats,wins:q.wins.slice(),history:q.history.map(x=>({...x,winners:x.winners.slice(),payouts:x.payouts.slice()})),complete:q.complete,leaders:q.leaders.slice(),finalWinners:q.finalWinners.slice(),bonus};
+}
+function nc163Next(r,seat,move){
+ const q=r.royale;
+ if(!q||r.game!=='sette')throw Error('Round non disponibile');
+ if(move.match!==(r.matchNumber||1))throw Error('Partita cambiata: aggiorna il tavolo');
+ if(Number.isInteger(move.round)&&move.round<q.round)return;
+ if(move.round!==q.round||r.status!=='finished'||q.complete||r.rematchClosed)throw Error('Round non disponibile o avversario uscito');
+ if(!Array.isArray(r.rematchVotes))r.rematchVotes=[];
+ if(!r.rematchVotes.includes(seat))r.rematchVotes.push(seat);
+ if(r.players.every((p,i)=>p.bot||r.rematchVotes.includes(i))){q.round++;nc163Deal(r);}
+}
 function start(r){r.matchNumber=(r.matchNumber||0)+1;r.rematchVotes=[];r.rematchClosed=false;r.botTurnAfter=0;r.turnRevision=0;r.deck=shuffle(deck40());r.table=[];r.trick=[];r.turn=0;r.scopes=Array(r.seats).fill(0);r.lastCapture=null;r.stood=Array(r.seats).fill(false);r.scores=[];r.result=null;r.status='playing';r.log=[];for(const p of r.players){p.hand=[];p.pile=[];}
  if(r.game==='scopa'||r.game==='asso'||r.game==='ruba'){r.table=r.deck.splice(-4);deal(r,3);}
  else if(r.game==='scopone')deal(r,10);
  else if(r.game==='briscola'){deal(r,3);r.trump=r.deck[0]||null;}
- else if(r.game==='sette')deal(r,1);
+ else if(r.game==='sette'){if(r.royaleEnabled){r.royale=nc163NewSeries(r);nc163Deal(r);return;}deal(r,1);}
  log(r,`Inizia ${RULES[r.game].title}. Tocca a ${r.players[0].name}.`);
 }
 // A private invitation starts after the selected friends arrive, never alone.
@@ -56,7 +101,7 @@ function matchTick(at=now()){
   if(r.players.length===r.seats)start(r);
  }
 }
-function join({game,seats,name,bot,invite,private: privateRoom,format,privateExpected}){
+function join({game,seats,name,bot,invite,private: privateRoom,format,privateExpected,royale}){
  matchTick();
 
  name=String(name||'Giocatore').replace(/[<>]/g,'').slice(0,24);
@@ -66,20 +111,21 @@ function join({game,seats,name,bot,invite,private: privateRoom,format,privateExp
    if(!/^[A-Z0-9]{6}$/.test(code))throw new Error('Il codice invito deve avere 6 caratteri');
    r=[...rooms.values()].find(v=>v.code===code&&v.status==='waiting'&&v.players.length<v.seats);
    if(!r)throw new Error('Nessun tavolo in attesa con questo codice');
+   if(r.game==='sette'&&!!r.royaleEnabled!==(royale===true))throw new Error('Aggiorna entrambi i dispositivi per giocare agli 11 round.');
    game=r.game;seats=r.seats;format=r.format|| (r.game==='scopone'?'pairs':'individual');bot=false;
  }
  if(!GAME_IDS.includes(game))throw new Error('Gioco non valido');
  seats=Number(seats);if(!RULES[game].seats.includes(seats))throw new Error('Numero di giocatori non supportato');
  format=game==='scopone'?'pairs':format==null?(seats===4&&['scopa','briscola','asso'].includes(game)?'pairs':'individual'):String(format);
  if(!['individual','pairs'].includes(format)||format==='pairs'&&seats!==4)throw new Error('Modalità di gioco non valida');
- if(bot){r=newRoom(game,seats,format); const me=addPlayer(r,name,false);for(let i=1;i<seats;i++)addPlayer(r,`CPU ${i}`,true);start(r); return {token:me.token,roomId:r.id};}
+ if(bot){r=newRoom(game,seats,format);r.royaleEnabled=game==='sette'&&royale===true; const me=addPlayer(r,name,false);for(let i=1;i<seats;i++)addPlayer(r,`CPU ${i}`,true);start(r); return {token:me.token,roomId:r.id};}
  if(!r && privateRoom){
-   r=newRoom(game,seats,format);r.private=true;r.privateExpected=Number.isInteger(privateExpected)?Math.max(2,Math.min(seats,privateExpected)):seats;r.privateStartDeadline=0;
+   r=newRoom(game,seats,format);r.private=true;r.royaleEnabled=game==='sette'&&royale===true;r.privateExpected=Number.isInteger(privateExpected)?Math.max(2,Math.min(seats,privateExpected)):seats;r.privateStartDeadline=0;
    for(let i=0;i<20;i++){const code=crypto.randomUUID().replace(/-/g,'').slice(0,6).toUpperCase();if(![...rooms.values()].some(v=>v!==r&&v.code===code)){r.code=code;break;}}
    if(!r.code)throw new Error('Impossibile creare il codice stanza');
  }
- if(!r)r=[...rooms.values()].find(v=>v.status==='waiting'&&!v.private&&v.game===game&&v.seats===seats&&(v.format|| (v.seats===4&&['scopa','scopone','briscola','asso'].includes(v.game)?'pairs':'individual'))===format&&v.players.length<seats&&now()<(v.matchDeadline||v.created+MATCH_WAIT));
- if(!r)r=newRoom(game,seats,format);
+ if(!r)r=[...rooms.values()].find(v=>v.status==='waiting'&&!v.private&&v.game===game&&(game!=='sette'||!!v.royaleEnabled===(royale===true))&&v.seats===seats&&(v.format|| (v.seats===4&&['scopa','scopone','briscola','asso'].includes(v.game)?'pairs':'individual'))===format&&v.players.length<seats&&now()<(v.matchDeadline||v.created+MATCH_WAIT));
+ if(!r){r=newRoom(game,seats,format);r.royaleEnabled=game==='sette'&&royale===true;}
  const me=addPlayer(r,name,false);log(r,`${me.name} è entrato. ${r.players.length}/${r.seats} giocatori.`);
  if(r.private&&privateReady(r)){while(r.players.length<r.seats)addPlayer(r,'CPU '+(r.players.length+1),true);}
  if(r.players.length===r.seats)start(r);
@@ -157,7 +203,7 @@ function finishRuba(r){r.players[r.lastCapture??0].pile.push(...r.table);r.table
  if(isTeams(r))r.scores=[0,1].map(team=>({name:'Squadra '+(team+1),points:r.players.reduce((sum,p,i)=>sum+(i%2===team?p.pile.length:0),0),cards:r.players.reduce((sum,p,i)=>sum+(i%2===team?p.pile.length:0),0)}));
  else r.scores=r.players.map(p=>({name:p.name,points:p.pile.length,cards:p.pile.length}));end(r);}
 function finishSette(r){const b=r.banker;const bank=r.players[b].hand.reduce((s,c)=>s+value(c),0);const scores=r.players.map(p=>({name:p.name,points:0,total:p.hand.reduce((s,c)=>s+value(c),0)}));
- for(let i=0;i<r.seats;i++){if(i===b)continue;const x=scores[i].total;const win=x<=7.5&&(bank>7.5||x>bank);if(win)scores[i].points++;else scores[b].points++;}r.scores=isTeams(r)?[0,1].map(team=>({name:'Squadra '+(team+1),points:scores.reduce((sum,p,i)=>sum+(i%2===team?p.points:0),0),cards:0})):scores;end(r);}
+ for(let i=0;i<r.seats;i++){if(i===b)continue;const x=scores[i].total;const win=x<=7.5&&(bank>7.5||x>bank);if(win)scores[i].points++;else scores[b].points++;}r.scores=isTeams(r)?[0,1].map(team=>({name:'Squadra '+(team+1),points:scores.reduce((sum,p,i)=>sum+(i%2===team?p.points:0),0),cards:0})):scores;if(r.royale)nc163Finish(r);else end(r);}
 function end(r){r.status='finished';r.turn=-1;const best=Math.max(...r.scores.map(s=>s.points));const winners=r.scores.filter(s=>s.points===best);r.result=winners.length===1?`Vince ${winners[0].name} con ${best} punti!`:`Pareggio a ${best} punti.`;log(r,r.result);}
 function advance(r,seat){r.turn=(seat+1)%r.seats;}
 function play(r,seat,move){if(r.status!=='playing'||r.turn!==seat)throw new Error('Non è il tuo turno');const p=r.players[seat];
@@ -165,7 +211,7 @@ function play(r,seat,move){if(r.status!=='playing'||r.turn!==seat)throw new Erro
    const action=move.action;if(action!=='hit'&&action!=='stand')throw new Error('Scegli Carta o Sto');
    if(action==='hit'){if(!r.deck.length)throw new Error('Mazzo esaurito');const c=r.deck.pop();p.hand.push(c);log(r,`${p.name} pesca una carta.`);}
    const sum=p.hand.reduce((s,c)=>s+value(c),0);if(action==='stand'||sum>=7.5){r.stood[seat]=true;log(r,`${p.name} si ferma a ${sum}.`);}
-   if(r.stood[seat]){const next=(seat+1)%r.seats;if(next===0){finishSette(r);return;}r.turn=next;}
+   if(r.stood[seat]){const next=(seat+1)%r.seats;if(next===(r.royale?(r.banker+1)%r.seats:0)){finishSette(r);return;}r.turn=next;}
    return;
  }
  const idx=p.hand.findIndex(c=>c.id===move.card);if(idx===-1)throw new Error('Carta non in mano');const card=p.hand[idx];
@@ -222,12 +268,12 @@ function botStep(r){
  r.botTurnAfter=r.status==='playing'&&r.players[r.turn]?.bot?at+CPU_TURN_DELAY_MS:0;
  return true;
 }
-function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {turnRevision:r.turnRevision||0,matchNumber:r.matchNumber||1,rematch:r.game==='sette'?{votes:r.rematchVotes||[],closed:!!r.rematchClosed}:undefined,matchDeadline:r.status==='waiting'?(r.private?(r.privateStartDeadline||0):(r.matchDeadline||r.created+MATCH_WAIT)):0,privateExpected:r.private?r.privateExpected||r.seats:undefined,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,setteCards:r.game==='sette'?r.players.map((p,i)=>p.hand.map((c,j)=>(i===seat||r.status==='finished'||j>0)?{id:c.id,s:c.s,v:c.v}:null)):undefined,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
+function state(token){const {r,seat}=auth(token);matchTick();botStep(r);return {royale:nc163View(r),turnRevision:r.turnRevision||0,matchNumber:r.matchNumber||1,rematch:r.game==='sette'?{votes:r.rematchVotes||[],closed:!!r.rematchClosed}:undefined,matchDeadline:r.status==='waiting'?(r.private?(r.privateStartDeadline||0):(r.matchDeadline||r.created+MATCH_WAIT)):0,privateExpected:r.private?r.privateExpected||r.seats:undefined,serverNow:now(),roomId:r.id,code:r.code||null,private:!!r.private,game:r.game,title:RULES[r.game].title,seats:r.seats,format:isTeams(r)?'pairs':'individual',seat,status:r.status,players:r.players.map((p,i)=>({name:p.name,bot:p.bot,handCount:p.hand.length,pileCount:p.pile.length,pileTop:r.game==='ruba'&&p.pile.length?p.pile[p.pile.length-1]:null,team:isTeams(r)?i%2:null,avatarId:p.avatarId,photoVersion:p.profileVersion,photo:sharedPhoto(r,seat,i),photoMode:i===seat?p.photoMode:undefined,friendStatus:friendStatus(r,seat,i),stood:r.stood[i]||false,total:r.game==='sette'&&(i===seat||r.status==='finished')?p.hand.reduce((s,c)=>s+value(c),0):null})),hand:r.players[seat].hand,turn:r.turn,table:r.table,trick:r.trick,deckCount:r.deck.length,trump:r.trump,scope:r.scopes,log:r.log,result:r.result,scores:r.scores,banker:r.banker,setteCards:r.game==='sette'?r.players.map((p,i)=>p.hand.map((c,j)=>(i===seat||r.status==='finished'||j>0)?{id:c.id,s:c.s,v:c.v}:null)):undefined,opponentCards:r.status==='finished'&&r.game==='sette'?r.players.map(p=>p.hand):null};}
 function rematch(r,seat,move){
  if(r.game!=='sette')throw Error('Rivincita non disponibile per questo gioco');
  const round=r.matchNumber||1;
  if(move.round!==round){if(Number.isInteger(move.round)&&move.round<round)return;throw Error('Partita cambiata: aggiorna il tavolo');}
- if(r.status!=='finished')throw Error('Completa prima la partita');
+ if(r.status!=='finished'||(r.royale&&!r.royale.complete))throw Error('Completa prima la partita');
  if(r.rematchClosed||r.players.some(p=>!p.bot&&!p.token))throw Error('Un avversario ha lasciato il tavolo. Rivincita non disponibile.');
  if(!Array.isArray(r.rematchVotes))r.rematchVotes=[];
  if(!r.rematchVotes.includes(seat))r.rematchVotes.push(seat);
@@ -235,7 +281,7 @@ function rematch(r,seat,move){
   r.matchNumber=round;start(r);
  }
 }
-function action(token,move){const {r,seat}=auth(token);if(move?.action==='rematch'){rematch(r,seat,move);return state(token);}play(r,seat,move);botStep(r);return state(token);}
+function action(token,move){const {r,seat}=auth(token);if(move?.action==='nextRound'){nc163Next(r,seat,move);return state(token);}if(move?.action==='rematch'){rematch(r,seat,move);return state(token);}if(r.royale&&(move?.match!==(r.matchNumber||1)||move?.round!==r.royale.round))throw Error('Round cambiato: aggiorna il tavolo');play(r,seat,move);botStep(r);return state(token);}
 function opts(token,card){const {r,seat}=auth(token);botStep(r);return {options:getChoices(r,seat,card)};}
 function housekeeping(){const n=now();let removed=0;
  for(const r of rooms.values()){
