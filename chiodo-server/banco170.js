@@ -78,5 +78,21 @@ async function route(req,send,path){
  const result=name==='create'?await instance.create(uid,input):name==='quote'?await instance.quote(uid,input):name==='join'?await instance.enter(uid,input):name==='start'?await instance.start(uid,input.roomId):await instance.leave(uid,input.roomId);return send(200,result);
  }catch(e){const status=e.status||503;if(status>=500)console.warn('banco170 operation failed',status);return send(status,{error:status>=500?'Sala momentaneamente non disponibile':e.message});}
 }
+// Android FX169's authenticated SocialBridge forwards the original JSON body of b92Join.
+async function bridge(uid,input){
+ const op=input?.royaleOp;
+ const enabled=process.env.BANCO_ROYALE_ENABLED==='true';
+ if(op==='capabilities')return {enabled,royaleVersion:1,virtualOnly:true,stakes:STAKES,capacities:CAPACITY};
+ check(enabled,503,'Banco Royale online non ancora abilitato');
+ limit(uid);instance=instance||service(require('./social70.js'));
+ if(op==='list')return instance.list(uid);
+ if(op==='state')return instance.state(uid,input.roomId);
+ if(op==='create')return instance.create(uid,{stake:input.stake,capacity:input.capacity,ticketCount:input.ticketCount,mode:input.roomMode});
+ if(op==='quote')return instance.quote(uid,input);
+ if(op==='join')return instance.enter(uid,input);
+ if(op==='start')return instance.start(uid,input.roomId);
+ if(op==='leave')return instance.leave(uid,input.roomId);
+ throw fail(400,'Operazione Royale non valida');
+}
 function startTicker(){if(process.env.BANCO_ROYALE_ENABLED!=='true'||ticker)return;instance=instance||service(require('./social70.js'));let busy=false;ticker=setInterval(async()=>{if(busy)return;busy=true;try{await instance.tick();}catch(e){console.warn('banco170 tick failed');}finally{busy=false;}},6000);ticker.unref();}
-module.exports={service,route,startTicker,createState,advanceOne,validateOptions,potShares,split,STAKES,CAPACITY,SCHEMA,AWARDS};
+module.exports={service,route,bridge,startTicker,createState,advanceOne,validateOptions,potShares,split,STAKES,CAPACITY,SCHEMA,AWARDS};
