@@ -1,0 +1,30 @@
+name: FX172 Chiodo neural audio
+on:
+  pull_request:
+    branches: [chiodo-121-server]
+    paths: ['fx172/**']
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          pip install kokoro-onnx==0.6.0 soundfile
+          curl -fL --retry 3 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx -o /tmp/kokoro-v1.0.onnx
+          curl -fL --retry 3 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin -o /tmp/voices-v1.0.bin
+          echo 'beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a  /tmp/kokoro-v1.0.onnx' | sha256sum -c
+          echo 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  /tmp/voices-v1.0.bin' | sha256sum -c
+          python fx172/generate_chiodo.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FX172_CHIODO_VOCI
+          path: fx172-audio/
+          if-no-files-found: error
