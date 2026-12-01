@@ -1,0 +1,33 @@
+name: FX170 Render public smoke
+on:
+  pull_request:
+    branches: [chiodo-121-server]
+    paths: ['.github/workflows/fx170-render-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  public-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify live capabilities, existing health, and unauthenticated protection
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=https://napoli-chiodo-121.onrender.com
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 90 "$BASE/health" -o health.json
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "$BASE/banco170/capabilities" -o capabilities.json
+          python - <<'PY'
+          import json
+          health=json.load(open('health.json'))
+          caps=json.load(open('capabilities.json'))
+          assert health['ok'] is True, health
+          assert caps['enabled'] is True, caps
+          assert caps['virtualOnly'] is True, caps
+          assert caps['stakes']==[0,*range(50,1001,50)], caps
+          assert caps['capacities']==[2,4,6,12], caps
+          print('FX170 PUBLIC HEALTH AND ENABLED CAPABILITIES PASS')
+          PY
+          test "$(curl -sS --max-time 30 -o denial.json -w '%{http_code}' "$BASE/banco170/rooms")" = 401
+          test "$(curl -sS --max-time 30 -o legacy-denial.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{"mode":"royale170","royaleOp":"capabilities"}' "$BASE/banco92/join")" = 401
+          echo 'FX170 PUBLIC AUTHENTICATION BOUNDARY PASS'
