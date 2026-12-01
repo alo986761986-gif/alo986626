@@ -82,6 +82,32 @@ test('PostgreSQL: authentication boundary, explicit stake, locking, rollback, pe
   // No references to the purchased-credit ledger.
   const tables=await pool.query("SELECT tablename FROM pg_tables WHERE schemaname=$1",[schema]);
   assert.ok(tables.rows.every(x=>/^nc_(banco170_|social_)/.test(x.tablename)));
+  // Exercise the exact authenticated JSON entry point used by the FX170 Android bridge.
+  const socialModule=require('./social70.js'), saved={...socialModule};
+  const oldEnabled=process.env.BANCO_ROYALE_ENABLED;
+  Object.assign(socialModule,{initialize:async()=>{},db:()=>pool,firebase:async(req)=>{const uid=req.headers['x-firebase-token'];if(!['gigi','hugo','iris'].includes(uid))throw Object.assign(Error('Sessione non valida'),{status:401});return uid;}});
+  const legacy=require('./banco92.js');
+  const call=async(uid,body)=>legacy.route({method:'POST',url:'/banco92/join',headers:{'x-firebase-token':uid},async *[Symbol.asyncIterator](){yield JSON.stringify(body);}},(status,body)=>({status,body}),'/banco92/join');
+  const bridge=(uid,royaleOp,input={})=>call(uid,{mode:'royale170',royaleOp,...input});
+  try{
+   process.env.BANCO_ROYALE_ENABLED='false';
+   assert.equal((await bridge('gigi','capabilities')).body.enabled,false);
+   assert.equal((await bridge('gigi','create',{stake:100,capacity:2})).status,503);
+   process.env.BANCO_ROYALE_ENABLED='true';
+   assert.equal((await bridge('invalid','list')).status,401);
+   assert.equal((await bridge('gigi','capabilities')).body.enabled,true);
+   const private170=await bridge('gigi','create',{stake:100,capacity:2,ticketCount:1,roomMode:'private'});
+   assert.equal(private170.status,200);assert.equal(private170.body.balance,500);
+   const code170=private170.body.room.code,id170=private170.body.room.id;
+   const quote170=await bridge('hugo','quote',{code:code170});assert.equal(quote170.body.stake,100);
+   assert.equal((await bridge('hugo','join',{code:code170,expectedStake:50})).status,409);
+   assert.equal((await bridge('hugo','join',{code:code170,expectedStake:100})).status,200);
+   const start170=await bridge('gigi','start',{roomId:id170});assert.equal(start170.status,200);assert.equal(start170.body.balance,400);
+   const s170=await bridge('hugo','state',{roomId:id170});assert.equal(s170.body.balance,400);assert.equal(s170.body.pot,200);
+   const free=await call('iris',{mode:'private',tickets:1,capacity:2});assert.equal(free.status,200);assert.equal(free.body.room.mode,'private');assert.equal(Object.hasOwn(free.body,'royaleVersion'),false);
+   assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM nc_banco170_accounts WHERE uid='iris'")).rows[0].n,0);
+   console.log('FX170 Android bridge passed: authentication boundary, feature flag, stake quote, exact acceptance, legacy free room');
+  }finally{Object.assign(socialModule,saved);if(oldEnabled===undefined)delete process.env.BANCO_ROYALE_ENABLED;else process.env.BANCO_ROYALE_ENABLED=oldEnabled;}
   console.log('FX170 PostgreSQL integration passed: isolated schema, atomic rollback, three concurrent starts, restart, exact reconciliation, private/public rooms');
  }finally{
   if(pool)await pool.end();
