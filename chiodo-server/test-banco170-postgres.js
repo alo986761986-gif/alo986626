@@ -20,7 +20,7 @@ test('PostgreSQL: authentication boundary, explicit stake, locking, rollback, pe
   const social={initialize:async()=>{},db:()=>pool};
   await pool.query('CREATE TABLE nc_social_users(uid text PRIMARY KEY, nickname varchar(24) NOT NULL)');
   await pool.query('CREATE TABLE nc_social_blocks(owner text,blocked text,PRIMARY KEY(owner,blocked))');
-  for(const name of ['alice','bob','cara','dino','eva','fede','gigi','hugo','iris','jane','karl','lina'])await pool.query('INSERT INTO nc_social_users(uid,nickname) VALUES($1,$1)',[name]);
+  for(const name of ['alice','bob','cara','dino','eva','fede','gigi','hugo','iris','jane','karl','lina'])await pool.query('INSERT INTO nc_social_users(uid,nickname) VALUES($1,$2)',[name,name]);
   let now=Date.now();const clock=()=>now;
   let game=royale.service(social,{clock});
   await game.setup();
