@@ -172,6 +172,7 @@ async function route(req,send,path){
   if(path==='/banco92/rooms')return send(200,await rooms());
   if(path==='/banco92/state'){const id=new URL(req.url,'http://localhost').searchParams.get('roomId');return send(200,await getState(uid,id));}
   const input=await body(req);
+  if(path==='/banco92/join'&&input.mode==='royale170')return send(200,await require('./banco170.js').bridge(uid,input));
   if(path==='/banco92/join')return send(200,await join(uid,input));
   if(path==='/banco92/start')return send(200,await begin(uid,input.roomId));
   return send(200,await leave(uid,input.roomId));
